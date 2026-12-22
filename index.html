@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trip</title>
+<meta name="claude:search" content="Group trip planner with shared money: set the trip and the people, build a day-by-day itinerary with stops and notes, log expenses with who paid and who shared, see each person's balance and the fewest transfers to settle up, and keep a shared packing checklist. Share the trip as a link and everyone in the group edits it live from their own phone; copy a WhatsApp summary. Works offline on a phone.">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#ff7a59"><meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--txt:#e7e9ee;--mut:#8b93a7;--acc:#ff7a59;--ok:#2ecc71;--bad:#ff4d4f}
+  @media (prefers-color-scheme:light){:root{--bg:#f6f4f1;--card:#fff;--line:#e6e1dc;--txt:#1b1917;--mut:#6b6560}}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+  header{padding:14px 14px 0;max-width:600px;margin:0 auto}
+  h1{font-size:22px;margin:0;display:flex;align-items:center;gap:8px}h1 input{font:inherit;font-weight:700;font-size:22px;background:transparent;border:0;color:var(--txt);width:100%;padding:0}
+  .sub{color:var(--mut);font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}.sub input{font:inherit;font-size:13px;background:transparent;border:0;color:var(--mut);padding:0}
+  .tabs{display:flex;gap:4px;margin:12px 0 0;border-bottom:1px solid var(--line)}.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:10px 0;font:inherit;font-weight:600}.tabs button.on{color:var(--txt);border-color:var(--acc)}
+  main{max-width:600px;margin:0 auto;padding:14px 14px 90px}
+  h2{font-size:12px;color:var(--mut);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.05em}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+  input,button,select,textarea{font:inherit;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+  button{cursor:pointer;background:var(--card)}button.p{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}button.ghost{border-color:transparent;color:var(--mut);padding:6px}
+  .row{display:flex;gap:8px;align-items:center}.row input,.row select{min-width:0}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px;user-select:none}.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .day{margin-bottom:12px}.day h3{font-size:15px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}.day h3 span{color:var(--mut);font-weight:400;font-size:13px}
+  .stop{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);align-items:flex-start}.stop:first-of-type{border:0}.stop .t{color:var(--mut);font-size:13px;width:48px;flex:none;padding-top:2px}.stop .b{flex:1;min-width:0}.stop .b b{display:block}.stop .b span{color:var(--mut);font-size:13px}
+  .exp{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)}.exp:first-of-type{border:0}.exp small{color:var(--mut);display:block;font-size:12px}
+  .bal{display:flex;justify-content:space-between;padding:6px 0}.pos{color:var(--ok)}.neg{color:var(--bad)}
+  .settle{padding:8px 10px;border-radius:10px;background:var(--bg);margin:6px 0;display:flex;justify-content:space-between}
+  .pack label{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.pack label:first-of-type{border:0}.pack input[type=checkbox]{width:20px;height:20px}.pack .done{text-decoration:line-through;color:var(--mut)}
+  .bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:8px;justify-content:center}.bar button{flex:1;max-width:220px}
+  .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none}.toast.show{opacity:1}
+  .mut{color:var(--mut)}.small{font-size:13px}.big{font-size:22px;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1>✈️ <input id="name" placeholder="Trip name" autocomplete="off"></h1>
+  <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span id="sync" class="small"></span></div>
+  <div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button></div>
+</header>
+<main>
+  <section id="tab-people" hidden>
+    <div class="card"><div class="row"><input id="pName" placeholder="Name"><button class="p" id="pAdd">Add</button></div><div class="chips" id="people" style="margin-top:10px"></div><p class="mut small" style="margin:8px 0 0">Tap a name to remove.</p></div>
+  </section>
+
+  <section id="tab-plan">
+    <div class="card"><div class="row"><select id="sDay"></select><input id="sTime" type="time" style="width:110px"></div>
+      <div class="row" style="margin-top:8px"><input id="sName" placeholder="Place or activity" style="flex:1"><button class="p" id="sAdd">Add</button></div>
+      <input id="sNote" placeholder="Note (address, booking no., cost…)" style="width:100%;margin-top:8px"></div>
+    <div id="plan"></div>
+  </section>
+
+  <section id="tab-money" hidden>
+    <div class="card"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"></div>
+      <div class="row" style="margin-top:8px"><select id="ePayer" style="flex:1"></select><button class="p" id="eAdd">Add</button></div>
+      <div class="chips" id="eWho" style="margin-top:8px"></div><p class="mut small" style="margin:6px 0 0">Who shared it. Everyone by default.</p></div>
+    <h2>Expenses</h2><div class="card" id="expenses"></div>
+    <h2>Balances</h2><div class="card" id="balances"></div>
+    <h2>Settle up</h2><div class="card" id="settle"></div>
+  </section>
+
+  <section id="tab-pack" hidden>
+    <div class="card"><div class="row"><input id="kName" placeholder="Passport, charger, sunscreen…" style="flex:1"><button class="p" id="kAdd">Add</button></div>
+      <div class="row" style="margin-top:8px"><button class="ghost small" id="kStarter">+ add the usual list</button></div></div>
+    <div class="card pack" id="pack"></div>
+  </section>
+</main>
+<div class="bar"><button class="p" id="copy">Copy summary</button><button id="share">Share link</button><button class="ghost" id="reset">New trip</button></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+"use strict";
+const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const rm = n => "RM " + (Math.round(n * 100) / 100).toFixed(2);
+const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync server. Empty string = no live sync (link-sharing only)
+const blank = () => ({ name: "", from: "", to: "", people: [], stops: [], expenses: [], pack: [] });
+let S = blank(), tab = "plan";
+let code = "", version = 0, syncState = "off", pushT = null;   // syncState: off | saving | synced | offline | conflict
+
+// ---------- storage: localStorage for me, the sync server for the group ----------
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+function load(){
+  const h = location.hash.slice(1);
+  if (/^[a-z0-9]{8}$/.test(h)) code = h;                                                   // #code → a shared trip
+  else if (h.length > 20) { try { S = { ...blank(), ...JSON.parse(decodeURIComponent(atob(h))) }; } catch (e) {} }   // old-style full-state link
+  if (!code) { try { const s = localStorage.getItem("trip"); if (s) { const o = JSON.parse(s); S = { ...blank(), ...o.state }; code = o.code || ""; version = o.version || 0; } } catch (e) {} }
+  if (!code && API) code = newCode();
+  if (code) history.replaceState(null, "", location.pathname + "#" + code);
+}
+const save = () => { try { localStorage.setItem("trip", JSON.stringify({ state: S, code, version })); } catch (e) {} };
+const link = () => location.origin + location.pathname + "#" + (code || btoa(encodeURIComponent(JSON.stringify(S))));
+// push my change; on 409 take the group's newer version
+async function push(){
+  if (!API || !code) return; setSync("saving");
+  try { const r = await fetch(`${API}/t/${code}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version, state: S }) });
+    if (r.status === 409) { const j = await r.json(); S = { ...blank(), ...(j.state || blank()) }; version = j.version; setSync("conflict"); render(false); toast("Someone else just changed this. Showing their version, try again."); return; }
+    if (!r.ok) throw new Error(r.status); version = (await r.json()).version; save(); setSync("synced");
+  } catch (e) { setSync("offline"); }
+}
+async function pull(){
+  if (!API || !code || syncState === "saving" || document.hidden) return;
+  try { const r = await fetch(`${API}/t/${code}`); if (!r.ok) throw 0; const j = await r.json();
+    if (j.version > version && j.state) { S = { ...blank(), ...j.state }; version = j.version; save(); render(false); }
+    else if (j.version === 0 && version === 0 && (S.people.length || S.stops.length || S.expenses.length || S.name)) push();   // first device: seed the server
+    setSync("synced");
+  } catch (e) { setSync("offline"); }
+}
+function setSync(st){ syncState = st; const el = $("#sync"); if (!el) return; el.textContent = { off: "", saving: "saving…", synced: "● live", offline: "○ offline", conflict: "● live" }[st]; el.style.color = st === "synced" || st === "conflict" ? "var(--ok)" : "var(--mut)"; }
+const changed = () => { save(); clearTimeout(pushT); pushT = setTimeout(push, 400); };
+// ---------- helpers ----------
+function dayList(){ if (!S.from) return ["Day 1"]; const a = new Date(S.from), b = S.to ? new Date(S.to) : a; const out = []; for (let d = new Date(a), i = 1; d <= b && i <= 31; d.setDate(d.getDate() + 1), i++) out.push(d.toISOString().slice(0, 10)); return out; }
+const dayLabel = d => /^\d{4}-/.test(d) ? new Date(d).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short" }) : d;
+const who = e => e.who.length ? e.who : S.people;
+function balances(){ const b = {}; for (const p of S.people) b[p] = 0; for (const e of S.expenses) { const w = who(e); if (!w.length) continue; b[e.payer] = (b[e.payer] || 0) + e.amount; for (const p of w) b[p] = (b[p] || 0) - e.amount / w.length; } return b; }
+function settle(){ // greedy: biggest debtor pays biggest creditor
+  const b = balances(); const debt = Object.entries(b).filter(([, v]) => v < -0.005).map(([p, v]) => [p, -v]).sort((x, y) => y[1] - x[1]);
+  const cred = Object.entries(b).filter(([, v]) => v > 0.005).sort((x, y) => y[1] - x[1]); const out = [];
+  let i = 0, j = 0; while (i < debt.length && j < cred.length) { const amt = Math.min(debt[i][1], cred[j][1]); out.push([debt[i][0], cred[j][0], amt]); debt[i][1] -= amt; cred[j][1] -= amt; if (debt[i][1] < 0.005) i++; if (cred[j][1] < 0.005) j++; }
+  return out;
+}
+
+// ---------- render ----------
+function render(local = true){
+  if (document.activeElement !== $("#name")) $("#name").value = S.name; $("#from").value = S.from; $("#to").value = S.to;
+  const days = dayList(); $("#days").textContent = S.from ? `${days.length} day${days.length > 1 ? "s" : ""}` : "";
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+  for (const t of ["people", "plan", "money", "pack"]) $("#tab-" + t).hidden = t !== tab;
+  // people
+  $("#people").innerHTML = S.people.map(p => `<span class="chip on" data-p="${esc(p)}">${esc(p)} ✕</span>`).join("") || '<span class="mut small">Nobody yet. Add the group.</span>';
+  // plan
+  const cur = $("#sDay").value; $("#sDay").innerHTML = days.map(d => `<option value="${d}">${dayLabel(d)}</option>`).join(""); if (days.includes(cur)) $("#sDay").value = cur;
+  $("#plan").innerHTML = days.map(d => { const st = S.stops.map((s, i) => ({ ...s, i })).filter(s => s.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+    return `<div class="card day"><h3>${dayLabel(d)} <span>${st.length ? st.length + " stops" : ""}</span></h3>` + (st.map(s => `<div class="stop"><span class="t">${esc(s.time || "—")}</span><div class="b"><b>${esc(s.name)}</b>${s.note ? `<span>${esc(s.note)}</span>` : ""}</div><button class="ghost" data-sdel="${s.i}">✕</button></div>`).join("") || '<p class="mut small" style="margin:0">Nothing planned.</p>') + `</div>`; }).join("");
+  // money
+  $("#ePayer").innerHTML = S.people.map(p => `<option>${esc(p)}</option>`).join("") || "<option>Add people first</option>";
+  $("#eWho").innerHTML = S.people.map(p => `<span class="chip on" data-w="${esc(p)}">${esc(p)}</span>`).join("");
+  const total = S.expenses.reduce((a, e) => a + e.amount, 0);
+  $("#expenses").innerHTML = (S.expenses.map((e, i) => `<div class="exp"><div><b>${esc(e.name)}</b><small>${esc(e.payer)} paid · ${who(e).length === S.people.length ? "everyone" : esc(who(e).join(", "))}</small></div><div style="text-align:right">${rm(e.amount)}<br><button class="ghost small" data-edel="${i}">remove</button></div></div>`).join("") || '<p class="mut small" style="margin:0">No expenses yet.</p>') + (S.expenses.length ? `<div class="bal" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><b>Total</b><b>${rm(total)}</b></div><div class="bal mut small"><span>Per person (equal)</span><span>${S.people.length ? rm(total / S.people.length) : "–"}</span></div>` : "");
+  const b = balances(); $("#balances").innerHTML = S.people.map(p => `<div class="bal"><span>${esc(p)}</span><span class="${b[p] > 0.005 ? "pos" : b[p] < -0.005 ? "neg" : "mut"}">${b[p] > 0.005 ? "gets back " : b[p] < -0.005 ? "owes " : ""}${rm(Math.abs(b[p]))}</span></div>`).join("") || '<p class="mut small" style="margin:0">Add people.</p>';
+  const st = settle(); $("#settle").innerHTML = st.length ? st.map(([a, c, v]) => `<div class="settle"><span>${esc(a)} → ${esc(c)}</span><b>${rm(v)}</b></div>`).join("") + `<p class="mut small" style="margin:6px 0 0">${st.length} transfer${st.length > 1 ? "s" : ""} and everyone is square.</p>` : '<p class="mut small" style="margin:0">All square.</p>';
+  // pack
+  const done = S.pack.filter(k => k.done).length;
+  $("#pack").innerHTML = S.pack.length ? S.pack.map((k, i) => `<label class="${k.done ? "done" : ""}"><input type="checkbox" data-k="${i}" ${k.done ? "checked" : ""}><span style="flex:1">${esc(k.name)}</span><button class="ghost" data-kdel="${i}">✕</button></label>`).join("") + `<p class="mut small" style="margin:8px 0 0">${done} / ${S.pack.length} packed</p>` : '<p class="mut small" style="margin:0">Empty list.</p>';
+  if (local) changed(); else save();
+}
+
+// ---------- events ----------
+const toast = t => { const el = $("#toast"); el.textContent = t; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 1500); };
+document.querySelector(".tabs").onclick = e => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); } };
+$("#name").oninput = e => { S.name = e.target.value; changed(); }; $("#from").onchange = e => { S.from = e.target.value; if (!S.to || S.to < S.from) S.to = S.from; render(); }; $("#to").onchange = e => { S.to = e.target.value; render(); };
+const addPerson = () => { const n = $("#pName").value.trim(); if (!n || S.people.includes(n)) return; S.people.push(n); $("#pName").value = ""; render(); };
+$("#pAdd").onclick = addPerson; $("#pName").onkeydown = e => e.key === "Enter" && addPerson();
+$("#people").onclick = e => { const p = e.target.dataset.p; if (!p) return; if (!confirm(`Remove ${p}?`)) return; S.people = S.people.filter(x => x !== p); S.expenses = S.expenses.filter(x => x.payer !== p).map(x => ({ ...x, who: x.who.filter(w => w !== p) })); render(); };
+const addStop = () => { const n = $("#sName").value.trim(); if (!n) return; S.stops.push({ day: $("#sDay").value, time: $("#sTime").value, name: n, note: $("#sNote").value.trim() }); $("#sName").value = ""; $("#sNote").value = ""; render(); };
+$("#sAdd").onclick = addStop; $("#sName").onkeydown = e => e.key === "Enter" && addStop(); $("#sNote").onkeydown = e => e.key === "Enter" && addStop();
+$("#plan").onclick = e => { const i = e.target.dataset.sdel; if (i != null) { S.stops.splice(+i, 1); render(); } };
+let eWho = null;
+$("#eWho").onclick = e => { const w = e.target.dataset.w; if (!w) return; e.target.classList.toggle("on"); };
+const addExp = () => { const n = $("#eName").value.trim(), a = parseFloat(String($("#ePrice").value).replace(/[^\d.]/g, "")); if (!S.people.length) return toast("Add people first"); if (!n || !(a > 0)) return toast("Need a name and amount");
+  const w = [...document.querySelectorAll("#eWho .chip.on")].map(c => c.dataset.w); if (!w.length) return toast("Pick who shared it");
+  S.expenses.push({ name: n, amount: Math.round(a * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w }); $("#eName").value = ""; $("#ePrice").value = ""; render(); };
+$("#eAdd").onclick = addExp; $("#ePrice").onkeydown = e => e.key === "Enter" && addExp();
+$("#expenses").onclick = e => { const i = e.target.dataset.edel; if (i != null) { S.expenses.splice(+i, 1); render(); } };
+const addPack = () => { const n = $("#kName").value.trim(); if (!n) return; S.pack.push({ name: n, done: false }); $("#kName").value = ""; render(); };
+$("#kAdd").onclick = addPack; $("#kName").onkeydown = e => e.key === "Enter" && addPack();
+$("#kStarter").onclick = () => { for (const n of ["IC / passport", "Phone charger", "Power bank", "Toiletries", "Medicine", "Sunscreen", "Cash + cards", "Tickets / bookings", "Clothes", "Umbrella"]) if (!S.pack.some(k => k.name === n)) S.pack.push({ name: n, done: false }); render(); };
+$("#pack").onchange = e => { const i = e.target.dataset.k; if (i != null) { S.pack[+i].done = e.target.checked; render(); } };
+$("#pack").onclick = e => { const i = e.target.dataset.kdel; if (i != null) { S.pack.splice(+i, 1); render(); } };
+$("#copy").onclick = async () => {
+  const days = dayList(); let m = `${S.name || "Trip"}${S.from ? ` · ${dayLabel(S.from)}${S.to && S.to !== S.from ? " → " + dayLabel(S.to) : ""}` : ""}\n${S.people.join(", ")}\n`;
+  for (const d of days) { const st = S.stops.filter(s => s.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); if (!st.length) continue; m += `\n${dayLabel(d)}\n` + st.map(s => `  ${s.time || "–"} ${s.name}${s.note ? " · " + s.note : ""}`).join("\n") + "\n"; }
+  if (S.expenses.length) { m += `\nSpent ${rm(S.expenses.reduce((a, e) => a + e.amount, 0))}\n` + settle().map(([a, c, v]) => `${a} → ${c}: ${rm(v)}`).join("\n") + "\n"; }
+  try { await navigator.clipboard.writeText(m); toast("Copied. Paste in the group."); } catch (e) { prompt("Copy this", m); } };
+$("#share").onclick = async () => { const l = link(); try { await navigator.clipboard.writeText(l); toast(API ? "Link copied. Everyone with it sees live updates." : "Link copied: it carries the whole trip"); } catch (e) { prompt("Copy this link", l); } };
+$("#reset").onclick = () => { if (confirm("Start a new trip? The current one stays open for anyone who has its link.")) { S = blank(); code = API ? newCode() : ""; version = 0; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); render(); } };
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+load(); render(false); if (API && code) { pull(); setInterval(pull, 4000); addEventListener("visibilitychange", () => !document.hidden && pull()); }
+})();
+</script>
+</body>
+</html>

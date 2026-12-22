@@ -1,0 +1,25 @@
+# Trip
+
+Group trip planner with money, in one file.
+
+- **Plan**: day-by-day itinerary, stops with time and notes.
+- **Money**: expenses with who paid and who shared, balances, settle-up with the fewest transfers.
+- **Pack**: shared checklist with a starter list.
+- **Share link** carries the whole trip; **Copy summary** makes a WhatsApp message.
+- Offline, installable (GitHub Pages → Chrome → Install app). Data lives on the phone.
+
+## Live sync
+Every trip gets a code in the link (`…/trip/#xe8hhs2w`). Everyone who opens it sees the same trip and can edit;
+changes reach the others within about 4 seconds ("● live" in the header). Needs the `trip-sync` server:
+
+1. Deploy `trip-sync` on Railway (its README), copy the domain.
+2. In `index.html` set `const API = "https://your-trip-sync.up.railway.app"`.
+3. Push the page. Done. With `API = ""` the page still works, sharing by full-state link only.
+
+No accounts: whoever has the link has the trip. Don't post trip links publicly.
+
+## Next ideas
+- Live sync + each person adds their own expenses
+- Attach bookings (PDF/photo) to a stop
+- Budget per day and a "spent so far" bar
+- Export the plan as a PDF
