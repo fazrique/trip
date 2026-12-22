@@ -28,12 +28,18 @@
   .settle{padding:8px 10px;border-radius:10px;background:var(--bg);margin:6px 0;display:flex;justify-content:space-between}
   .pack label{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.pack label:first-of-type{border:0}.pack input[type=checkbox]{width:20px;height:20px}.pack .done{text-decoration:line-through;color:var(--mut)}
   .bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px;display:flex;gap:8px;justify-content:center}.bar button{flex:1;max-width:220px}
+  .menu{position:absolute;left:12px;top:14px;background:none;border:1px solid var(--line);color:var(--txt);border-radius:10px;width:38px;height:38px;font-size:20px;cursor:pointer}
+  header{position:relative}header h1{padding-left:46px}
+  .drawer{position:fixed;inset:0;z-index:50;display:none}.drawer.open{display:block}.drawer .dim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+  .drawer .panel{position:absolute;left:0;top:0;bottom:0;width:min(320px,85vw);background:var(--card);border-right:1px solid var(--line);padding:16px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+  .trip-item{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;cursor:pointer}.trip-item.cur{border-color:var(--acc)}.trip-item .i{flex:1;min-width:0}.trip-item b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trip-item small{color:var(--mut)}
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none}.toast.show{opacity:1}
   .mut{color:var(--mut)}.small{font-size:13px}.big{font-size:22px;font-weight:700}
 </style>
 </head>
 <body>
 <header>
+  <button class="menu" id="menu" title="My trips">☰</button>
   <h1>✈️ <input id="name" placeholder="Trip name" autocomplete="off"></h1>
   <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span id="sync" class="small"></span></div>
   <div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button></div>
@@ -73,7 +79,13 @@
     <div class="card pack" id="pack"></div>
   </section>
 </main>
-<div class="bar"><button class="p" id="copy">Copy summary</button><button id="share">Share link</button><button class="ghost" id="reset">New trip</button></div>
+<div class="drawer" id="drawer"><div class="dim" id="drawerDim"></div><div class="panel">
+  <div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:18px">My trips</b><button class="ghost" id="drawerClose">✕</button></div>
+  <button class="p" id="newTrip">+ New trip</button>
+  <div id="tripList"></div>
+  <p class="mut small" style="margin:auto 0 0">Trips you've opened on this phone. Removing one here only hides it; anyone with its link still has it.</p>
+</div></div>
+<button id="oldReset" hidden></button><div class="bar"><button class="p" id="copy">Copy summary</button><button id="share">Share link</button><button class="ghost" id="reset">My trips</button></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -92,23 +104,40 @@ function load(){
   const h = location.hash.slice(1);
   if (/^[a-z0-9]{8}$/.test(h)) code = h;                                                   // #code → a shared trip
   else if (h.length > 20) { try { S = { ...blank(), ...JSON.parse(decodeURIComponent(atob(h))) }; } catch (e) {} }   // old-style full-state link
-  if (!code) { try { const s = localStorage.getItem("trip"); if (s) { const o = JSON.parse(s); S = { ...blank(), ...o.state }; code = o.code || ""; version = o.version || 0; } } catch (e) {} }
+  if (!code) { try { const s = localStorage.getItem("trip"); if (s) { const o = JSON.parse(s); S = { ...blank(), ...o.state }; code = o.code || ""; version = o.version || 0; } } catch (e) {} }   // last open trip
+  else { try { const s = localStorage.getItem("trip:" + code); if (s) { const o = JSON.parse(s); S = { ...blank(), ...o.state }; version = o.version || 0; } } catch (e) {} }   // this phone's copy of that trip
   if (!code && API) code = newCode();
   if (code) history.replaceState(null, "", location.pathname + "#" + code);
 }
-const save = () => { try { localStorage.setItem("trip", JSON.stringify({ state: S, code, version })); } catch (e) {} };
+const tripIndex = () => { try { return JSON.parse(localStorage.getItem("trips") || "[]"); } catch (e) { return []; } };
+const save = () => { try {
+  localStorage.setItem("trip", JSON.stringify({ state: S, code, version }));
+  if (code) { localStorage.setItem("trip:" + code, JSON.stringify({ state: S, version }));
+    const idx = tripIndex().filter(t => t.code !== code); idx.unshift({ code, name: S.name, from: S.from, to: S.to, people: S.people.length, at: Date.now() }); localStorage.setItem("trips", JSON.stringify(idx.slice(0, 50))); }
+} catch (e) {} };
+// ---------- my trips drawer ----------
+function openTrip(c){ if (c === code) { closeDrawer(); return; } clearTimeout(pushT); save(); S = blank(); code = c; version = 0; aiResult = null;
+  try { const s = localStorage.getItem("trip:" + c); if (s) { const o = JSON.parse(s); S = { ...blank(), ...o.state }; version = o.version || 0; } } catch (e) {}
+  history.replaceState(null, "", location.pathname + "#" + code); tab = "plan"; save(); render(false); closeDrawer(); if (API) { setSync("off"); pull(); } }
+function newTrip(){ clearTimeout(pushT); save(); S = blank(); code = API ? newCode() : ""; version = 0; aiResult = null; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); tab = "people"; save(); render(false); closeDrawer(); $("#name").focus(); }
+function removeTrip(c){ localStorage.setItem("trips", JSON.stringify(tripIndex().filter(t => t.code !== c))); localStorage.removeItem("trip:" + c); renderDrawer(); }
+function renderDrawer(){ const idx = tripIndex(); $("#tripList").innerHTML = idx.map(t => `<div class="trip-item${t.code === code ? " cur" : ""}" data-open="${t.code}"><div class="i"><b>${esc(t.name || "Untitled trip")}</b><small>${t.from ? esc(dmyShort(t.from)) + (t.to && t.to !== t.from ? " → " + esc(dmyShort(t.to)) : "") : "no dates"} · ${t.people || 0} people · ${esc(ago(t.at))}</small></div><button class="ghost" data-rm="${t.code}" title="Remove from list">✕</button></div>`).join("") || '<p class="mut small">No trips yet.</p>'; }
+const dmyShort = d => new Date(d).toLocaleDateString("en-MY", { day: "numeric", month: "short" });
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+const openDrawer = () => { renderDrawer(); $("#drawer").classList.add("open"); }, closeDrawer = () => $("#drawer").classList.remove("open");
 const link = () => location.origin + location.pathname + "#" + (code || btoa(encodeURIComponent(JSON.stringify(S))));
 // push my change; on 409 take the group's newer version
 async function push(){
-  if (!API || !code) return; setSync("saving");
-  try { const r = await fetch(`${API}/t/${code}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version, state: S }) });
+  if (!API || !code) return; setSync("saving"); const c = code;
+  try { const r = await fetch(`${API}/t/${c}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version, state: S }) }); if (c !== code) return;
     if (r.status === 409) { const j = await r.json(); S = { ...blank(), ...(j.state || blank()) }; version = j.version; setSync("conflict"); render(false); toast("Someone else just changed this. Showing their version, try again."); return; }
     if (!r.ok) throw new Error(r.status); version = (await r.json()).version; save(); setSync("synced");
   } catch (e) { setSync("offline"); }
 }
 async function pull(){
   if (!API || !code || syncState === "saving" || document.hidden) return;
-  try { const r = await fetch(`${API}/t/${code}`); if (!r.ok) throw 0; const j = await r.json();
+  const c = code;
+  try { const r = await fetch(`${API}/t/${c}`); if (!r.ok) throw 0; const j = await r.json(); if (c !== code) return;
     if (j.version > version && j.state) { S = { ...blank(), ...j.state }; version = j.version; save(); render(false); }
     else if (j.version === 0 && version === 0 && (S.people.length || S.stops.length || S.expenses.length || S.name)) push();   // first device: seed the server
     setSync("synced");
@@ -222,7 +251,9 @@ $("#copy").onclick = async () => {
   if (S.expenses.length) { m += `\nSpent ${rm(S.expenses.reduce((a, e) => a + e.amount, 0))}\n` + settle().map(([a, c, v]) => `${a} → ${c}: ${rm(v)}`).join("\n") + "\n"; }
   try { await navigator.clipboard.writeText(m); toast("Copied. Paste in the group."); } catch (e) { prompt("Copy this", m); } };
 $("#share").onclick = async () => { const l = link(); try { await navigator.clipboard.writeText(l); toast(API ? "Link copied. Everyone with it sees live updates." : "Link copied: it carries the whole trip"); } catch (e) { prompt("Copy this link", l); } };
-$("#reset").onclick = () => { if (confirm("Start a new trip? The current one stays open for anyone who has its link.")) { S = blank(); code = API ? newCode() : ""; version = 0; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); render(); } };
+$("#menu").onclick = openDrawer; $("#reset").onclick = openDrawer; $("#drawerDim").onclick = closeDrawer; $("#drawerClose").onclick = closeDrawer; $("#newTrip").onclick = newTrip;
+$("#tripList").onclick = e => { const rm = e.target.dataset.rm; if (rm) { if (confirm("Remove this trip from your list?")) removeTrip(rm); return; } const o = e.target.closest("[data-open]"); if (o) openTrip(o.dataset.open); };
+$("#oldReset").onclick = () => { if (confirm("Start a new trip? The current one stays open for anyone who has its link.")) { S = blank(); code = API ? newCode() : ""; version = 0; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); render(); } };
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 load(); render(false); if (API && code) { pull(); setInterval(pull, 4000); addEventListener("visibilitychange", () => !document.hidden && pull()); }
 })();
