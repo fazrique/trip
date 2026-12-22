@@ -8,6 +8,9 @@ Group trip planner with money, in one file.
 - **Share link** carries the whole trip; **Copy summary** makes a WhatsApp message.
 - Offline, installable (GitHub Pages → Chrome → Install app). Data lives on the phone.
 
+## Export
+**Export** (bottom bar) shows a clean one-page view: itinerary, budget estimate, spending + settle-up, pack list. Tap **Save as PDF / Print** → on Android/iOS choose Save as PDF or share; on laptop the print dialog → Save as PDF.
+
 ## My trips
 ☰ (top left) or **My trips** (bottom) opens the list of every trip opened on this phone. **+ New trip** starts another; tap one to switch; ✕ hides it from the list only (the link still works for everyone).
 

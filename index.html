@@ -33,6 +33,19 @@
   .drawer{position:fixed;inset:0;z-index:50;display:none}.drawer.open{display:block}.drawer .dim{position:absolute;inset:0;background:rgba(0,0,0,.45)}
   .drawer .panel{position:absolute;left:0;top:0;bottom:0;width:min(320px,85vw);background:var(--card);border-right:1px solid var(--line);padding:16px;overflow:auto;display:flex;flex-direction:column;gap:10px}
   .trip-item{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;cursor:pointer}.trip-item.cur{border-color:var(--acc)}.trip-item .i{flex:1;min-width:0}.trip-item b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trip-item small{color:var(--mut)}
+  #exportView{display:none}
+  body.exporting>*:not(#exportView){display:none!important}body.exporting #exportView{display:block}
+  #exportView{background:#fff;color:#1b1917;font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding:28px 32px;max-width:794px;margin:0 auto}
+  #exportView h1{margin:0;font-size:26px}#exportView .xsub{color:#6b6560;margin:4px 0 18px;font-size:13px}
+  #exportView h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#ff7a59;margin:22px 0 6px;border-bottom:2px solid #ff7a59;padding-bottom:3px;break-after:avoid}
+  #exportView .xday{margin:10px 0 2px;font-weight:700;font-size:14px;break-after:avoid}
+  #exportView .xstop{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:5px 0;border-bottom:1px solid #eee;font-size:12.5px;break-inside:avoid}#exportView .xstop .t{color:#6b6560}#exportView .xstop small{display:block;color:#6b6560;margin-top:1px}
+  #exportView table{width:100%;border-collapse:collapse;font-size:12.5px}#exportView td{padding:5px 0;border-bottom:1px solid #eee}#exportView td.r{text-align:right;white-space:nowrap}#exportView tr.tot td{font-weight:700;border-top:2px solid #1b1917;border-bottom:none}
+  #exportView .xcols{display:grid;grid-template-columns:1fr 1fr;gap:24px}@media (max-width:600px){#exportView .xcols{grid-template-columns:1fr}}
+  #exportView .xchips span{display:inline-block;border:1px solid #ddd;border-radius:999px;padding:2px 9px;margin:3px 4px 3px 0;font-size:12px}#exportView .xchips span.done{text-decoration:line-through;color:#9a948e}
+  #exportView .xfoot{margin-top:26px;font-size:10.5px;color:#9a948e;display:flex;justify-content:space-between}
+  #exportView .xbar{position:sticky;top:0;background:#fff;padding:10px 0;display:flex;gap:8px;border-bottom:1px solid #eee;margin-bottom:12px}
+  @media print{#exportView .xbar{display:none}@page{margin:14mm}}
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none}.toast.show{opacity:1}
   .mut{color:var(--mut)}.small{font-size:13px}.big{font-size:22px;font-weight:700}
 </style>
@@ -85,7 +98,8 @@
   <div id="tripList"></div>
   <p class="mut small" style="margin:auto 0 0">Trips you've opened on this phone. Removing one here only hides it; anyone with its link still has it.</p>
 </div></div>
-<button id="oldReset" hidden></button><div class="bar"><button class="p" id="copy">Copy summary</button><button id="share">Share link</button><button class="ghost" id="reset">My trips</button></div>
+<section id="exportView"></section>
+<button id="oldReset" hidden></button><div class="bar"><button class="p" id="copy">Copy summary</button><button id="share">Share link</button><button id="export">Export</button><button class="ghost" id="reset">My trips</button></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -251,6 +265,27 @@ $("#copy").onclick = async () => {
   if (S.expenses.length) { m += `\nSpent ${rm(S.expenses.reduce((a, e) => a + e.amount, 0))}\n` + settle().map(([a, c, v]) => `${a} → ${c}: ${rm(v)}`).join("\n") + "\n"; }
   try { await navigator.clipboard.writeText(m); toast("Copied. Paste in the group."); } catch (e) { prompt("Copy this", m); } };
 $("#share").onclick = async () => { const l = link(); try { await navigator.clipboard.writeText(l); toast(API ? "Link copied. Everyone with it sees live updates." : "Link copied: it carries the whole trip"); } catch (e) { prompt("Copy this link", l); } };
+// ---------- export (print → Save as PDF / share) ----------
+function exportHtml(){
+  const days = dayList(), people = S.people, n = Math.max(1, people.length);
+  const dateLine = S.from ? `${dayLabel(S.from)}${S.to && S.to !== S.from ? " – " + dayLabel(S.to) : ""} · ${days.length} day${days.length > 1 ? "s" : ""}` : `${days.length} day${days.length > 1 ? "s" : ""}`;
+  let h = `<div class="xbar"><button class="p" onclick="window.print()">Save as PDF / Print</button><button class="ghost" onclick="closeExport()">Back</button></div>`;
+  h += `<h1>✈️ ${esc(S.name || "Trip")}</h1><div class="xsub">${esc(dateLine)}${people.length ? " · " + esc(people.join(", ")) : ""}</div>`;
+  h += `<h2>Itinerary</h2>` + days.map(d => { const st = S.stops.filter(x => x.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); if (!st.length) return "";
+    return `<div class="xday">${dayLabel(d)}</div>` + st.map(x => `<div class="xstop"><span class="t">${esc(x.time || "—")}</span><div>${esc(x.name)}${x.note ? `<small>${esc(x.note)}</small>` : ""}</div></div>`).join(""); }).join("") || `<p class="xsub">Nothing planned yet.</p>`;
+  const bud = S.budget || [], budTot = bud.reduce((a, x) => a + x.amount, 0), tot = S.expenses.reduce((a, e) => a + e.amount, 0), st = settle();
+  h += `<div class="xcols">`;
+  if (bud.length) h += `<div><h2>Budget estimate · per person</h2><table>${bud.map(x => `<tr><td>${esc(x.name)}${x.note ? ` <small style="color:#6b6560">${esc(x.note)}</small>` : ""}</td><td class="r">${x.amount.toFixed(2)}</td></tr>`).join("")}<tr class="tot"><td>Per person</td><td class="r">${rm(budTot)}</td></tr>${people.length ? `<tr><td>Group of ${people.length}</td><td class="r">${rm(budTot * n)}</td></tr>` : ""}</table></div>`;
+  if (S.expenses.length) h += `<div><h2>Spent · who owes who</h2><table>${S.expenses.map(e => `<tr><td>${esc(e.name)} · ${esc(e.payer)} paid</td><td class="r">${e.amount.toFixed(2)}</td></tr>`).join("")}<tr class="tot"><td>Total</td><td class="r">${rm(tot)}</td></tr></table>${st.length ? `<table style="margin-top:8px">${st.map(([a, c, v]) => `<tr><td>${esc(a)} → ${esc(c)}</td><td class="r"><b>${rm(v)}</b></td></tr>`).join("")}</table>` : `<p class="xsub" style="margin-top:8px">All settled.</p>`}</div>`;
+  h += `</div>`;
+  if (S.pack.length) h += `<h2>Pack list</h2><div class="xchips">${S.pack.map(k => `<span class="${k.done ? "done" : ""}">${esc(k.name)}</span>`).join("")}</div>`;
+  h += `<div class="xfoot"><span>Made with Trip · ${esc(link())}</span><span>Exported ${new Date().toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" })}</span></div>`;
+  return h;
+}
+function openExport(){ $("#exportView").innerHTML = exportHtml(); document.body.classList.add("exporting"); scrollTo(0, 0); }
+function closeExport(){ document.body.classList.remove("exporting"); }
+addEventListener("afterprint", () => {});
+$("#export").onclick = openExport;
 $("#menu").onclick = openDrawer; $("#reset").onclick = openDrawer; $("#drawerDim").onclick = closeDrawer; $("#drawerClose").onclick = closeDrawer; $("#newTrip").onclick = newTrip;
 $("#tripList").onclick = e => { const rm = e.target.dataset.rm; if (rm) { if (confirm("Remove this trip from your list?")) removeTrip(rm); return; } const o = e.target.closest("[data-open]"); if (o) openTrip(o.dataset.open); };
 $("#oldReset").onclick = () => { if (confirm("Start a new trip? The current one stays open for anyone who has its link.")) { S = blank(); code = API ? newCode() : ""; version = 0; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); render(); } };
