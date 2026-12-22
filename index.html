@@ -47,7 +47,8 @@
     <div class="card" id="aiCard" style="border:1px dashed var(--acc, #ff7a59)">
       <b>✨ Plan it for me</b>
       <textarea id="aiBrief" rows="3" placeholder="e.g. 3 days in Penang, 4 of us, love street food and nature, chill pace, budget RM300 each. Staying in George Town." style="width:100%;margin-top:8px;font:inherit;padding:8px;border:1px solid #ddd;border-radius:8px;box-sizing:border-box"></textarea>
-      <div class="row" style="margin-top:8px"><button class="p" id="aiGo">Generate itinerary</button><span class="mut small" id="aiStatus"></span></div>
+      <div id="aiChat" class="small mut" style="margin-top:6px"></div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="p" id="aiGo">Generate itinerary</button><button class="ghost" id="aiReset" hidden>Start over</button><span class="mut small" id="aiStatus"></span></div>
       <div id="aiPreview" hidden style="margin-top:10px"></div>
     </div>
     <div class="card"><div class="row"><select id="sDay"></select><input id="sTime" type="time" style="width:110px"></div>
@@ -57,6 +58,7 @@
   </section>
 
   <section id="tab-money" hidden>
+    <div id="budgetWrap" hidden><h2 style="margin-top:0">Budget estimate <span class="mut small" style="font-weight:normal">(from AI plan)</span></h2><div class="card" id="budget"></div></div>
     <div class="card"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"></div>
       <div class="row" style="margin-top:8px"><select id="ePayer" style="flex:1"></select><button class="p" id="eAdd">Add</button></div>
       <div class="chips" id="eWho" style="margin-top:8px"></div><p class="mut small" style="margin:6px 0 0">Who shared it. Everyone by default.</p></div>
@@ -80,7 +82,7 @@
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const rm = n => "RM " + (Math.round(n * 100) / 100).toFixed(2);
 const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync server. Empty string = no live sync (link-sharing only)
-const blank = () => ({ name: "", from: "", to: "", people: [], stops: [], expenses: [], pack: [] });
+const blank = () => ({ name: "", from: "", to: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [] });
 let S = blank(), tab = "plan";
 let code = "", version = 0, syncState = "off", pushT = null;   // syncState: off | saving | synced | offline | conflict
 
@@ -115,7 +117,7 @@ async function pull(){
 function setSync(st){ syncState = st; const el = $("#sync"); if (!el) return; el.textContent = { off: "", saving: "saving…", synced: "● live", offline: "○ offline", conflict: "● live" }[st]; el.style.color = st === "synced" || st === "conflict" ? "var(--ok)" : "var(--mut)"; }
 const changed = () => { save(); clearTimeout(pushT); pushT = setTimeout(push, 400); };
 // ---------- helpers ----------
-function dayList(){ if (!S.from) return ["Day 1"]; const a = new Date(S.from), b = S.to ? new Date(S.to) : a; const out = []; for (let d = new Date(a), i = 1; d <= b && i <= 31; d.setDate(d.getDate() + 1), i++) out.push(d.toISOString().slice(0, 10)); return out; }
+function dayList(){ if (!S.from) return Array.from({ length: Math.min(14, S.days || 1) }, (_, i) => "Day " + (i + 1)); const a = new Date(S.from), b = S.to ? new Date(S.to) : a; const out = []; for (let d = new Date(a), i = 1; d <= b && i <= 31; d.setDate(d.getDate() + 1), i++) out.push(d.toISOString().slice(0, 10)); return out; }
 const dayLabel = d => /^\d{4}-/.test(d) ? new Date(d).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short" }) : d;
 const who = e => e.who.length ? e.who : S.people;
 function balances(){ const b = {}; for (const p of S.people) b[p] = 0; for (const e of S.expenses) { const w = who(e); if (!w.length) continue; b[e.payer] = (b[e.payer] || 0) + e.amount; for (const p of w) b[p] = (b[p] || 0) - e.amount / w.length; } return b; }
@@ -132,6 +134,7 @@ function render(local = true){
   const days = dayList(); $("#days").textContent = S.from ? `${days.length} day${days.length > 1 ? "s" : ""}` : "";
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   for (const t of ["people", "plan", "money", "pack"]) $("#tab-" + t).hidden = t !== tab;
+  aiLog();
   // people
   $("#people").innerHTML = S.people.map(p => `<span class="chip on" data-p="${esc(p)}">${esc(p)} ✕</span>`).join("") || '<span class="mut small">Nobody yet. Add the group.</span>';
   // plan
@@ -141,6 +144,10 @@ function render(local = true){
   // money
   $("#ePayer").innerHTML = S.people.map(p => `<option>${esc(p)}</option>`).join("") || "<option>Add people first</option>";
   $("#eWho").innerHTML = S.people.map(p => `<span class="chip on" data-w="${esc(p)}">${esc(p)}</span>`).join("");
+  const bud = S.budget || [], budTot = bud.reduce((a, x) => a + x.amount, 0), n = Math.max(1, S.people.length);
+  $("#budgetWrap").hidden = !bud.length;
+  $("#budget").innerHTML = bud.map((x, i) => `<div class="exp"><div><b>${esc(x.name)}</b><small>${esc(x.note || "")}</small></div><span>${rm(x.amount)}<small> /person</small></span><button class="ghost" data-bdel="${i}">✕</button></div>`).join("")
+    + `<div class="exp" style="border-top:1px solid #e5e5e5;margin-top:6px;padding-top:8px"><b>Per person</b><b>${rm(budTot)}</b></div>` + (S.people.length ? `<div class="exp"><span class="mut">Group of ${S.people.length}</span><b>${rm(budTot * n)}</b></div>` : "") + `<p class="mut small" style="margin:6px 0 0">Estimates only. Real spending goes in Expenses below.</p>`;
   const total = S.expenses.reduce((a, e) => a + e.amount, 0);
   $("#expenses").innerHTML = (S.expenses.map((e, i) => `<div class="exp"><div><b>${esc(e.name)}</b><small>${esc(e.payer)} paid · ${who(e).length === S.people.length ? "everyone" : esc(who(e).join(", "))}</small></div><div style="text-align:right">${rm(e.amount)}<br><button class="ghost small" data-edel="${i}">remove</button></div></div>`).join("") || '<p class="mut small" style="margin:0">No expenses yet.</p>') + (S.expenses.length ? `<div class="bal" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><b>Total</b><b>${rm(total)}</b></div><div class="bal mut small"><span>Per person (equal)</span><span>${S.people.length ? rm(total / S.people.length) : "–"}</span></div>` : "");
   const b = balances(); $("#balances").innerHTML = S.people.map(p => `<div class="bal"><span>${esc(p)}</span><span class="${b[p] > 0.005 ? "pos" : b[p] < -0.005 ? "neg" : "mut"}">${b[p] > 0.005 ? "gets back " : b[p] < -0.005 ? "owes " : ""}${rm(Math.abs(b[p]))}</span></div>`).join("") || '<p class="mut small" style="margin:0">Add people.</p>';
@@ -162,30 +169,38 @@ const addStop = () => { const n = $("#sName").value.trim(); if (!n) return; S.st
 $("#sAdd").onclick = addStop; $("#sName").onkeydown = e => { if (e.key === "Enter") addStop(); }; $("#sNote").onkeydown = e => { if (e.key === "Enter") addStop(); };
 // ---------- AI itinerary ----------
 let aiResult = null;
+const aiLog = () => { const h = S.ai || []; $("#aiChat").innerHTML = h.slice(-6).map(m => m.role === "user" ? `<div>🧑 ${esc(m.content)}</div>` : `<div>✨ ${esc(m.summary || "plan updated")}</div>`).join(""); $("#aiReset").hidden = !h.length; $("#aiGo").textContent = h.length ? "Update plan" : "Generate itinerary"; $("#aiBrief").placeholder = h.length ? "Refine: e.g. more nature on day 2, cheaper food, start later…" : "e.g. 3 days in Penang, 4 of us, love street food and nature, chill pace, budget RM300 each."; };
 $("#aiGo").onclick = async () => {
-  const brief = $("#aiBrief").value.trim(); if (!brief && !S.to) return toast("Describe the trip first");
+  const brief = $("#aiBrief").value.trim(); if (!brief && !(S.ai || []).length) return toast("Describe the trip first");
   if (!API) return toast("Needs the sync server (API) to be set");
   $("#aiGo").disabled = true; $("#aiStatus").textContent = "Thinking… 10–20 s"; $("#aiPreview").hidden = true;
   try {
-    const days = dayList();
-    const r = await fetch(`${API}/ai/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brief, to: S.to, dates: S.from ? `${S.from} to ${S.to || S.from}` : "", days: days.length, people: S.people.length ? `${S.people.length}: ${S.people.join(", ")}` : "" }) });
+    const history = (S.ai || []).slice(-8).map(m => ({ role: m.role, content: m.content }));
+    const current = S.stops.length ? S.stops.map(x => `${x.day} ${x.time || ""} ${x.name}${x.note ? " — " + x.note : ""}`).join("\n") : "";
+    const r = await fetch(`${API}/ai/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brief, history, current, to: S.to, dates: S.from ? `${S.from} to ${S.to || S.from}` : "", days: S.from ? dayList().length : 0, people: S.people.length ? `${S.people.length}: ${S.people.join(", ")}` : "" }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
-    aiResult = j; aiResult.days = days;
+    if (!S.from && j.days) S.days = Math.min(14, Math.max(1, j.days));
+    const days = dayList(); aiResult = j; aiResult.days = days;
+    S.ai = [...(S.ai || []), { role: "user", content: brief || "(update)" }, { role: "assistant", content: JSON.stringify({ stops: j.stops, pack: j.pack }), summary: `${j.stops.length} stops over ${days.length} day${days.length > 1 ? "s" : ""}` }].slice(-12);
+    $("#aiBrief").value = ""; changed(); aiLog();
     $("#aiPreview").innerHTML = days.map((d, di) => { const st = j.stops.filter(x => x.day === di + 1).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); if (!st.length) return "";
       return `<div class="day"><h3>${dayLabel(d)}</h3>` + st.map(x => `<div class="stop"><span class="t">${esc(x.time || "—")}</span><div class="b"><b>${esc(x.name)}</b>${x.note ? `<span>${esc(x.note)}</span>` : ""}</div></div>`).join("") + `</div>`; }).join("")
-      + (j.pack.length ? `<p class="small mut" style="margin:8px 0 0">Pack: ${esc(j.pack.join(", "))}</p>` : "")
-      + `<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><button class="p" id="aiReplace">Use this plan</button><button id="aiAppend">Add to existing</button>${j.pack.length ? `<button id="aiPack">Add pack list</button>` : ""}<button class="ghost" id="aiAgain">Try again</button></div>`;
-    $("#aiPreview").hidden = false; $("#aiStatus").textContent = `${j.stops.length} stops`;
+      + ((j.budget || []).length ? `<p class="small mut" style="margin:8px 0 0">Budget ≈ ${rm(j.budget.reduce((a, x) => a + x.amount, 0))} per person: ${esc(j.budget.map(x => `${x.name} ${rm(x.amount)}`).join(", "))}</p>` : "")
+      + (j.pack.length ? `<p class="small mut" style="margin:6px 0 0">Pack: ${esc(j.pack.join(", "))}</p>` : "")
+      + `<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><button class="p" id="aiReplace">Use this plan (+ budget + pack)</button><button id="aiAppend">Add to existing</button>${j.pack.length ? `<button id="aiPack">Add pack list</button>` : ""}</div>`;
+    $("#aiPreview").hidden = false; $("#aiStatus").textContent = `${j.stops.length} stops · ${days.length} day${days.length > 1 ? "s" : ""}`;
   } catch (e) { $("#aiStatus").textContent = ""; toast(String(e.message || e).slice(0, 80)); }
   $("#aiGo").disabled = false;
 };
+$("#aiReset").onclick = () => { S.ai = []; S.budget = []; aiResult = null; $("#aiPreview").hidden = true; $("#aiStatus").textContent = ""; changed(); aiLog(); };
 const aiStops = () => aiResult.stops.map(x => ({ day: aiResult.days[x.day - 1] || aiResult.days[0], time: x.time, name: x.name, note: x.note }));
 $("#aiPreview").onclick = e => {
   if (!aiResult) return;
-  if (e.target.id === "aiReplace") { if (S.stops.length && !confirm("Replace the current plan?")) return; S.stops = aiStops(); $("#aiPreview").hidden = true; toast("Plan added"); render(); }
+  if (e.target.id === "aiReplace") { if (S.stops.length && !confirm("Replace the current plan?")) return; S.stops = aiStops(); S.budget = (aiResult.budget || []).map(x => ({ ...x }));
+    for (const n of aiResult.pack) if (!S.pack.some(k => k.name.toLowerCase() === n.toLowerCase())) S.pack.push({ name: n, done: false });
+    $("#aiPreview").hidden = true; toast("Plan, budget and pack list filled"); render(); }
   if (e.target.id === "aiAppend") { S.stops.push(...aiStops()); $("#aiPreview").hidden = true; toast("Added"); render(); }
   if (e.target.id === "aiPack") { for (const n of aiResult.pack) if (!S.pack.some(k => k.name.toLowerCase() === n.toLowerCase())) S.pack.push({ name: n, done: false }); toast("Pack list added"); render(); }
-  if (e.target.id === "aiAgain") $("#aiGo").click();
 };
 $("#plan").onclick = e => { const i = e.target.dataset.sdel; if (i != null) { S.stops.splice(+i, 1); render(); } };
 let eWho = null;
@@ -194,6 +209,7 @@ const addExp = () => { const n = $("#eName").value.trim(), a = parseFloat(String
   const w = [...document.querySelectorAll("#eWho .chip.on")].map(c => c.dataset.w); if (!w.length) return toast("Pick who shared it");
   S.expenses.push({ name: n, amount: Math.round(a * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w }); $("#eName").value = ""; $("#ePrice").value = ""; render(); };
 $("#eAdd").onclick = addExp; $("#ePrice").onkeydown = e => { if (e.key === "Enter") addExp(); };
+$("#budget").onclick = e => { const i = e.target.dataset.bdel; if (i != null) { S.budget.splice(+i, 1); render(); } };
 $("#expenses").onclick = e => { const i = e.target.dataset.edel; if (i != null) { S.expenses.splice(+i, 1); render(); } };
 const addPack = () => { const n = $("#kName").value.trim(); if (!n) return; S.pack.push({ name: n, done: false }); $("#kName").value = ""; render(); };
 $("#kAdd").onclick = addPack; $("#kName").onkeydown = e => { if (e.key === "Enter") addPack(); };
