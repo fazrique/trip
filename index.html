@@ -46,7 +46,16 @@
   #exportView .xfoot{margin-top:26px;font-size:10.5px;color:#9a948e;display:flex;justify-content:space-between}
   #exportView .xbar{position:sticky;top:0;background:#fff;padding:10px 0;display:flex;gap:8px;border-bottom:1px solid #eee;margin-bottom:12px}
   @media print{#exportView .xbar{display:none}@page{margin:14mm}}
-  .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none}.toast.show{opacity:1}
+  .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;display:flex;gap:10px;align-items:center;max-width:92vw;z-index:60}.toast.show{opacity:1;pointer-events:auto}.toast button{background:none;border:0;color:#ffb199;font:inherit;font-weight:700;padding:0}
+  .stop .acts{display:flex;gap:2px;flex:none}.stop .acts button{padding:4px 6px;font-size:13px}.stop .acts .v.on{color:var(--acc);font-weight:700}
+  .stop .b b{cursor:pointer}.stop .b .by{color:var(--mut);font-size:11px;margin-left:6px}
+  .card.day.today{border-color:var(--acc)}.card.day.today h3 span.tdy{background:var(--acc);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:6px}
+  .exp .ed{cursor:pointer}
+  .chip .x{margin-left:6px;opacity:.6}.chip.me{outline:2px solid var(--acc);outline-offset:2px}
+  .sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:14px;z-index:55;display:none;flex-direction:column;gap:8px}.sheet.open{display:flex}.sheet button{text-align:left;padding:12px}
+  .log{font-size:12.5px;color:var(--mut);display:flex;flex-direction:column;gap:4px;max-height:40vh;overflow:auto}.log b{color:var(--txt);font-weight:600}
+  .editing{border-color:var(--acc)!important}
+  .pfilter{display:flex;gap:6px;margin-top:8px}.pfilter button{padding:4px 10px;font-size:13px}.pack .own{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:1px 7px}
   .mut{color:var(--mut)}.small{font-size:13px}.big{font-size:22px;font-weight:700}
 </style>
 </head>
@@ -59,7 +68,7 @@
 </header>
 <main>
   <section id="tab-people" hidden>
-    <div class="card"><div class="row"><input id="pName" placeholder="Name"><button class="p" id="pAdd">Add</button></div><div class="chips" id="people" style="margin-top:10px"></div><p class="mut small" style="margin:8px 0 0">Tap a name to remove.</p></div>
+    <div class="card"><div class="row"><input id="pName" placeholder="Name"><button class="p" id="pAdd">Add</button></div><div class="chips" id="people" style="margin-top:10px"></div><p class="mut small" id="meHint" style="margin:8px 0 0">Tap your own name so this phone knows who you are. ✕ removes someone.</p></div>
   </section>
 
   <section id="tab-plan">
@@ -70,16 +79,16 @@
       <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="p" id="aiGo">Generate itinerary</button><button class="ghost" id="aiReset" hidden>Start over</button><span class="mut small" id="aiStatus"></span></div>
       <div id="aiPreview" hidden style="margin-top:10px"></div>
     </div>
-    <div class="card"><div class="row"><select id="sDay"></select><input id="sTime" type="time" style="width:110px"></div>
-      <div class="row" style="margin-top:8px"><input id="sName" placeholder="Place or activity" style="flex:1"><button class="p" id="sAdd">Add</button></div>
+    <div class="card" id="stopForm"><div class="row"><select id="sDay"></select><input id="sTime" type="time" style="width:110px"></div>
+      <div class="row" style="margin-top:8px"><input id="sName" placeholder="Place or activity" style="flex:1"><button class="p" id="sAdd">Add</button><button class="ghost" id="sCancel" hidden>Cancel</button></div>
       <input id="sNote" placeholder="Note (address, booking no., cost…)" style="width:100%;margin-top:8px"></div>
     <div id="plan"></div>
   </section>
 
   <section id="tab-money" hidden>
     <div id="budgetWrap" hidden><h2 style="margin-top:0">Budget estimate <span class="mut small" style="font-weight:normal">(from AI plan)</span></h2><div class="card" id="budget"></div></div>
-    <div class="card"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"></div>
-      <div class="row" style="margin-top:8px"><select id="ePayer" style="flex:1"></select><button class="p" id="eAdd">Add</button></div>
+    <div class="card" id="expForm"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"></div>
+      <div class="row" style="margin-top:8px"><select id="ePayer" style="flex:1"></select><button class="p" id="eAdd">Add</button><button class="ghost" id="eCancel" hidden>Cancel</button></div>
       <div class="chips" id="eWho" style="margin-top:8px"></div><p class="mut small" style="margin:6px 0 0">Who shared it. Everyone by default.</p></div>
     <h2>Expenses</h2><div class="card" id="expenses"></div>
     <h2>Balances</h2><div class="card" id="balances"></div>
@@ -87,8 +96,8 @@
   </section>
 
   <section id="tab-pack" hidden>
-    <div class="card"><div class="row"><input id="kName" placeholder="Passport, charger, sunscreen…" style="flex:1"><button class="p" id="kAdd">Add</button></div>
-      <div class="row" style="margin-top:8px"><button class="ghost small" id="kStarter">+ add the usual list</button></div></div>
+    <div class="card"><div class="row"><input id="kName" placeholder="Passport, charger, sunscreen…" style="flex:1"><select id="kWho" style="width:auto;max-width:40%"></select><button class="p" id="kAdd">Add</button></div>
+      <div class="row" style="margin-top:8px;justify-content:space-between"><button class="ghost small" id="kStarter">+ add the usual list</button><div class="pfilter"><button class="ghost" data-pf="all">All</button><button class="ghost" data-pf="mine">Mine</button></div></div></div>
     <div class="card pack" id="pack"></div>
   </section>
 </main>
@@ -96,10 +105,13 @@
   <div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:18px">My trips</b><button class="ghost" id="drawerClose">✕</button></div>
   <button class="p" id="newTrip">+ New trip</button>
   <div id="tripList"></div>
+  <button class="ghost" id="installBtn" hidden>⬇ Install as app</button>
+  <div id="logWrap" hidden><b style="font-size:14px">Activity · this trip</b><div class="log" id="log" style="margin-top:6px"></div></div>
   <p class="mut small" style="margin:auto 0 0">Trips you've opened on this phone. Removing one here only hides it; anyone with its link still has it.</p>
 </div></div>
 <section id="exportView"></section>
-<button id="oldReset" hidden></button><div class="bar"><button class="p" id="copy">Copy summary</button><button id="share">Share link</button><button id="export">Export</button><button class="ghost" id="reset">My trips</button></div>
+<button id="oldReset" hidden></button><div class="sheet" id="sheet"><button class="p" id="waShare">💬 Send summary to WhatsApp</button><button id="copy">📋 Copy summary</button><button id="share">🔗 Copy trip link</button><button class="ghost" id="sheetClose">Close</button></div>
+<div class="bar"><button class="p" id="shareBtn">Share</button><button id="export">Export</button><button class="ghost" id="reset">My trips</button></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -108,9 +120,11 @@
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const rm = n => "RM " + (Math.round(n * 100) / 100).toFixed(2);
 const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync server. Empty string = no live sync (link-sharing only)
-const blank = () => ({ name: "", from: "", to: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [] });
+const blank = () => ({ name: "", from: "", to: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [], log: [] });
 let S = blank(), tab = "plan";
-let code = "", version = 0, syncState = "off", pushT = null;   // syncState: off | saving | synced | offline | conflict
+let code = "", version = 0, syncState = "off", pushT = null;
+let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null;
+const logIt = what => { S.log = [...(S.log || []), { t: Date.now(), who: me || "Someone", what }].slice(-40); };   // syncState: off | saving | synced | offline | conflict
 
 // ---------- storage: localStorage for me, the sync server for the group ----------
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
@@ -138,7 +152,8 @@ function removeTrip(c){ localStorage.setItem("trips", JSON.stringify(tripIndex()
 function renderDrawer(){ const idx = tripIndex(); $("#tripList").innerHTML = idx.map(t => `<div class="trip-item${t.code === code ? " cur" : ""}" data-open="${t.code}"><div class="i"><b>${esc(t.name || "Untitled trip")}</b><small>${t.from ? esc(dmyShort(t.from)) + (t.to && t.to !== t.from ? " → " + esc(dmyShort(t.to)) : "") : "no dates"} · ${t.people || 0} people · ${esc(ago(t.at))}</small></div><button class="ghost" data-rm="${t.code}" title="Remove from list">✕</button></div>`).join("") || '<p class="mut small">No trips yet.</p>'; }
 const dmyShort = d => new Date(d).toLocaleDateString("en-MY", { day: "numeric", month: "short" });
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
-const openDrawer = () => { renderDrawer(); $("#drawer").classList.add("open"); }, closeDrawer = () => $("#drawer").classList.remove("open");
+const renderLog = () => { const l = (S.log || []).slice().reverse(); $("#logWrap").hidden = !l.length; $("#log").innerHTML = l.slice(0, 30).map(x => `<div><b>${esc(x.who)}</b> ${esc(x.what)} · ${esc(ago(x.t))}</div>`).join(""); };
+const openDrawer = () => { renderDrawer(); renderLog(); $("#drawer").classList.add("open"); }, closeDrawer = () => $("#drawer").classList.remove("open");
 const link = () => location.origin + location.pathname + "#" + (code || btoa(encodeURIComponent(JSON.stringify(S))));
 // push my change; on 409 take the group's newer version
 async function push(){
@@ -174,41 +189,57 @@ function settle(){ // greedy: biggest debtor pays biggest creditor
 // ---------- render ----------
 function render(local = true){
   if (document.activeElement !== $("#name")) $("#name").value = S.name; $("#from").value = S.from; $("#to").value = S.to;
-  const days = dayList(); $("#days").textContent = S.from ? `${days.length} day${days.length > 1 ? "s" : ""}` : "";
+  const days = dayList(), todayISO = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  let dtxt = S.from ? `${days.length} day${days.length > 1 ? "s" : ""}` : "";
+  if (S.from) { const dl = Math.round((new Date(S.from) - new Date(todayISO)) / 86400000); if (dl > 0) dtxt += ` · in ${dl} day${dl > 1 ? "s" : ""}`; else if (days.includes(todayISO)) dtxt += ` · day ${days.indexOf(todayISO) + 1} of ${days.length}`; else if (dl < 0 && todayISO > (S.to || S.from)) dtxt += " · done"; }
+  $("#days").textContent = dtxt;
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   for (const t of ["people", "plan", "money", "pack"]) $("#tab-" + t).hidden = t !== tab;
   aiLog();
   // people
-  $("#people").innerHTML = S.people.map(p => `<span class="chip on" data-p="${esc(p)}">${esc(p)} ✕</span>`).join("") || '<span class="mut small">Nobody yet. Add the group.</span>';
+  $("#people").innerHTML = S.people.map(p => `<span class="chip on${p === me ? " me" : ""}" data-me="${esc(p)}">${esc(p)}${p === me ? " (you)" : ""}<span class="x" data-p="${esc(p)}">✕</span></span>`).join("") || '<span class="mut small">Nobody yet. Add the group.</span>';
+  $("#meHint").textContent = me && S.people.includes(me) ? `You're ${me} on this phone. Tap another name to change.` : "Tap your own name so this phone knows who you are. ✕ removes someone.";
   // plan
   const cur = $("#sDay").value; $("#sDay").innerHTML = days.map(d => `<option value="${d}">${dayLabel(d)}</option>`).join(""); if (days.includes(cur)) $("#sDay").value = cur;
   $("#plan").innerHTML = days.map(d => { const st = S.stops.map((s, i) => ({ ...s, i })).filter(s => s.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
-    return `<div class="card day"><h3>${dayLabel(d)} <span>${st.length ? st.length + " stops" : ""}</span></h3>` + (st.map(s => `<div class="stop"><span class="t">${esc(s.time || "—")}</span><div class="b"><b>${esc(s.name)}</b>${s.note ? `<span>${esc(s.note)}</span>` : ""}</div><button class="ghost" data-sdel="${s.i}">✕</button></div>`).join("") || '<p class="mut small" style="margin:0">Nothing planned.</p>') + `</div>`; }).join("");
+    const isToday = d === todayISO;
+    return `<div class="card day${isToday ? " today" : ""}"><h3>${dayLabel(d)}${isToday ? '<span class="tdy">Today</span>' : ""} <span>${st.length ? st.length + " stops" : ""}</span></h3>` + (st.map(s => { const v = s.votes || [], mine = me && v.includes(me); return `<div class="stop${editStop === s.i ? " editing" : ""}"><span class="t">${esc(s.time || "—")}</span><div class="b"><b data-sedit="${s.i}" title="Tap to edit">${esc(s.name)}</b>${s.by ? `<span class="by">${esc(s.by)}</span>` : ""}${s.note ? `<span>${esc(s.note)}</span>` : ""}</div><div class="acts"><button class="ghost v${mine ? " on" : ""}" data-vote="${s.i}" title="${esc(v.join(", "))}">👍${v.length ? " " + v.length : ""}</button><a class="ghost" style="padding:4px 6px;text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.name + " " + (S.name || ""))}" title="Open in Maps">📍</a><button class="ghost" data-sdel="${s.i}">✕</button></div></div>`; }).join("") || '<p class="mut small" style="margin:0">Nothing planned.</p>') + `</div>`; }).join("");
   // money
-  $("#ePayer").innerHTML = S.people.map(p => `<option>${esc(p)}</option>`).join("") || "<option>Add people first</option>";
+  const curPayer = $("#ePayer").value; $("#ePayer").innerHTML = S.people.map(p => `<option>${esc(p)}</option>`).join("") || "<option>Add people first</option>"; if ((payerTouched || editExp != null) && S.people.includes(curPayer)) $("#ePayer").value = curPayer; else if (me && S.people.includes(me)) $("#ePayer").value = me;
+  const curK = $("#kWho").value; $("#kWho").innerHTML = `<option value="">Everyone</option>` + S.people.map(p => `<option>${esc(p)}</option>`).join(""); if (S.people.includes(curK)) $("#kWho").value = curK;
+  document.querySelectorAll(".pfilter button").forEach(b => b.classList.toggle("p", b.dataset.pf === packFilter));
   $("#eWho").innerHTML = S.people.map(p => `<span class="chip on" data-w="${esc(p)}">${esc(p)}</span>`).join("");
   const bud = S.budget || [], budTot = bud.reduce((a, x) => a + x.amount, 0), n = Math.max(1, S.people.length);
   $("#budgetWrap").hidden = !bud.length;
   $("#budget").innerHTML = bud.map((x, i) => `<div class="exp"><div><b>${esc(x.name)}</b><small>${esc(x.note || "")}</small></div><span>${rm(x.amount)}<small> /person</small></span><button class="ghost" data-bdel="${i}">✕</button></div>`).join("")
     + `<div class="exp" style="border-top:1px solid #e5e5e5;margin-top:6px;padding-top:8px"><b>Per person</b><b>${rm(budTot)}</b></div>` + (S.people.length ? `<div class="exp"><span class="mut">Group of ${S.people.length}</span><b>${rm(budTot * n)}</b></div>` : "") + `<p class="mut small" style="margin:6px 0 0">Estimates only. Real spending goes in Expenses below.</p>`;
   const total = S.expenses.reduce((a, e) => a + e.amount, 0);
-  $("#expenses").innerHTML = (S.expenses.map((e, i) => `<div class="exp"><div><b>${esc(e.name)}</b><small>${esc(e.payer)} paid · ${who(e).length === S.people.length ? "everyone" : esc(who(e).join(", "))}</small></div><div style="text-align:right">${rm(e.amount)}<br><button class="ghost small" data-edel="${i}">remove</button></div></div>`).join("") || '<p class="mut small" style="margin:0">No expenses yet.</p>') + (S.expenses.length ? `<div class="bal" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><b>Total</b><b>${rm(total)}</b></div><div class="bal mut small"><span>Per person (equal)</span><span>${S.people.length ? rm(total / S.people.length) : "–"}</span></div>` : "");
+  $("#expenses").innerHTML = (S.expenses.map((e, i) => `<div class="exp${editExp === i ? " editing" : ""}"><div class="ed" data-eedit="${i}"><b>${esc(e.name)}</b><small>${esc(e.payer)} paid · ${who(e).length === S.people.length ? "everyone" : esc(who(e).join(", "))}</small></div><div style="text-align:right">${rm(e.amount)}<br><button class="ghost small" data-edel="${i}">remove</button></div></div>`).join("") || '<p class="mut small" style="margin:0">No expenses yet.</p>') + (S.expenses.length ? `<div class="bal" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><b>Total</b><b>${rm(total)}</b></div><div class="bal mut small"><span>Per person (equal)</span><span>${S.people.length ? rm(total / S.people.length) : "–"}</span></div>` : "");
   const b = balances(); $("#balances").innerHTML = S.people.map(p => `<div class="bal"><span>${esc(p)}</span><span class="${b[p] > 0.005 ? "pos" : b[p] < -0.005 ? "neg" : "mut"}">${b[p] > 0.005 ? "gets back " : b[p] < -0.005 ? "owes " : ""}${rm(Math.abs(b[p]))}</span></div>`).join("") || '<p class="mut small" style="margin:0">Add people.</p>';
   const st = settle(); $("#settle").innerHTML = st.length ? st.map(([a, c, v]) => `<div class="settle"><span>${esc(a)} → ${esc(c)}</span><b>${rm(v)}</b></div>`).join("") + `<p class="mut small" style="margin:6px 0 0">${st.length} transfer${st.length > 1 ? "s" : ""} and everyone is square.</p>` : '<p class="mut small" style="margin:0">All square.</p>';
   // pack
   const done = S.pack.filter(k => k.done).length;
-  $("#pack").innerHTML = S.pack.length ? S.pack.map((k, i) => `<label class="${k.done ? "done" : ""}"><input type="checkbox" data-k="${i}" ${k.done ? "checked" : ""}><span style="flex:1">${esc(k.name)}</span><button class="ghost" data-kdel="${i}">✕</button></label>`).join("") + `<p class="mut small" style="margin:8px 0 0">${done} / ${S.pack.length} packed</p>` : '<p class="mut small" style="margin:0">Empty list.</p>';
+  const shown = S.pack.map((k, i) => ({ ...k, i })).filter(k => packFilter === "all" || !k.who || k.who === me);
+  $("#pack").innerHTML = S.pack.length ? shown.map(k => `<label class="${k.done ? "done" : ""}"><input type="checkbox" data-k="${k.i}" ${k.done ? "checked" : ""}><span style="flex:1">${esc(k.name)}</span>${k.who ? `<span class="own">${esc(k.who)}</span>` : ""}<button class="ghost" data-kdel="${k.i}">✕</button></label>`).join("") + `<p class="mut small" style="margin:8px 0 0">${done} / ${S.pack.length} packed</p>` : '<p class="mut small" style="margin:0">Empty list.</p>';
   if (local) changed(); else save();
 }
 
 // ---------- events ----------
-const toast = t => { const el = $("#toast"); el.textContent = t; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 1500); };
+let toastT = null; const toast = (t, undo) => { const el = $("#toast"); clearTimeout(toastT); el.innerHTML = esc(t) + (undo ? '<button id="undoBtn">Undo</button>' : ""); el.classList.add("show"); if (undo) $("#undoBtn").onclick = () => { undo(); el.classList.remove("show"); }; toastT = setTimeout(() => el.classList.remove("show"), undo ? 6000 : 1500); };
+const snap = () => JSON.stringify({ stops: S.stops, expenses: S.expenses, pack: S.pack, people: S.people, budget: S.budget });
+const undoTo = (snapshot, msg) => toast(msg, () => { Object.assign(S, JSON.parse(snapshot)); logIt("undid a removal"); render(); });
 document.querySelector(".tabs").onclick = e => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); } };
 $("#name").oninput = e => { S.name = e.target.value; changed(); }; $("#from").onchange = e => { S.from = e.target.value; if (!S.to || S.to < S.from) S.to = S.from; render(); }; $("#to").onchange = e => { S.to = e.target.value; render(); };
-const addPerson = () => { const n = $("#pName").value.trim(); if (!n || S.people.includes(n)) return; S.people.push(n); $("#pName").value = ""; render(); };
+const addPerson = () => { const n = $("#pName").value.trim(); if (!n || S.people.includes(n)) return; S.people.push(n); if (!me) { me = n; localStorage.setItem("me", me); } logIt(`added ${n} to the group`); $("#pName").value = ""; render(); };
 $("#pAdd").onclick = addPerson; $("#pName").onkeydown = e => { if (e.key === "Enter") addPerson(); };
-$("#people").onclick = e => { const p = e.target.dataset.p; if (!p) return; if (!confirm(`Remove ${p}?`)) return; S.people = S.people.filter(x => x !== p); S.expenses = S.expenses.filter(x => x.payer !== p).map(x => ({ ...x, who: x.who.filter(w => w !== p) })); render(); };
-const addStop = () => { const n = $("#sName").value.trim(); if (!n) return; S.stops.push({ day: $("#sDay").value, time: $("#sTime").value, name: n, note: $("#sNote").value.trim() }); $("#sName").value = ""; $("#sNote").value = ""; render(); };
+$("#people").onclick = e => { const p = e.target.dataset.p; if (p) { if (!confirm(`Remove ${p}?`)) return; const before = snap(); S.people = S.people.filter(x => x !== p); S.expenses = S.expenses.filter(x => x.payer !== p).map(x => ({ ...x, who: x.who.filter(w => w !== p) })); logIt(`removed ${p}`); render(); undoTo(before, `${p} removed`); return; }
+  const m = e.target.closest("[data-me]"); if (m) { me = m.dataset.me; localStorage.setItem("me", me); toast(`You're ${me} on this phone`); render(false); } };
+const addStop = () => { const n = $("#sName").value.trim(); if (!n) return; const rec = { day: $("#sDay").value, time: $("#sTime").value, name: n, note: $("#sNote").value.trim() };
+  if (editStop != null && S.stops[editStop]) { S.stops[editStop] = { ...S.stops[editStop], ...rec }; logIt(`edited ${n}`); editStop = null; $("#sAdd").textContent = "Add"; $("#sCancel").hidden = true; }
+  else { S.stops.push({ ...rec, by: me || "", votes: [] }); logIt(`added ${n} (${dayLabel(rec.day)})`); }
+  $("#sName").value = ""; $("#sNote").value = ""; render(); };
+const startEditStop = i => { const s = S.stops[i]; if (!s) return; editStop = i; $("#sDay").value = s.day; $("#sTime").value = s.time || ""; $("#sName").value = s.name; $("#sNote").value = s.note || ""; $("#sAdd").textContent = "Save"; $("#sCancel").hidden = false; render(false); $("#stopForm").scrollIntoView({ behavior: "smooth", block: "start" }); $("#sName").focus(); };
+$("#sCancel").onclick = () => { editStop = null; $("#sAdd").textContent = "Add"; $("#sCancel").hidden = true; $("#sName").value = ""; $("#sNote").value = ""; render(false); };
 $("#sAdd").onclick = addStop; $("#sName").onkeydown = e => { if (e.key === "Enter") addStop(); }; $("#sNote").onkeydown = e => { if (e.key === "Enter") addStop(); };
 // ---------- AI itinerary ----------
 let aiResult = null;
@@ -220,7 +251,7 @@ $("#aiGo").onclick = async () => {
   try {
     const history = (S.ai || []).slice(-8).map(m => ({ role: m.role, content: m.content }));
     const current = S.stops.length ? S.stops.map(x => `${x.day} ${x.time || ""} ${x.name}${x.note ? " — " + x.note : ""}`).join("\n") : "";
-    const r = await fetch(`${API}/ai/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brief, history, current, to: S.to, dates: S.from ? `${S.from} to ${S.to || S.from}` : "", days: S.from ? dayList().length : 0, people: S.people.length ? `${S.people.length}: ${S.people.join(", ")}` : "" }) });
+    const r = await fetch(`${API}/ai/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brief, history, current, dates: S.from ? `${S.from} to ${S.to || S.from}` : "", days: S.from ? dayList().length : 0, people: S.people.length ? `${S.people.length}: ${S.people.join(", ")}` : "" }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
     if (!S.from && j.days) S.days = Math.min(14, Math.max(1, j.days));
     const days = dayList(); aiResult = j; aiResult.days = days;
@@ -245,31 +276,44 @@ $("#aiPreview").onclick = e => {
   if (e.target.id === "aiAppend") { S.stops.push(...aiStops()); $("#aiPreview").hidden = true; toast("Added"); render(); }
   if (e.target.id === "aiPack") { for (const n of aiResult.pack) if (!S.pack.some(k => k.name.toLowerCase() === n.toLowerCase())) S.pack.push({ name: n, done: false }); toast("Pack list added"); render(); }
 };
-$("#plan").onclick = e => { const i = e.target.dataset.sdel; if (i != null) { S.stops.splice(+i, 1); render(); } };
+$("#plan").onclick = e => {
+  const d = e.target.dataset;
+  if (d.sdel != null) { const before = snap(), nm = S.stops[+d.sdel].name; S.stops.splice(+d.sdel, 1); if (editStop === +d.sdel) $("#sCancel").click(); logIt(`removed ${nm}`); render(); undoTo(before, `${nm} removed`); return; }
+  if (d.sedit != null) { startEditStop(+d.sedit); return; }
+  const vb = e.target.closest("[data-vote]"); if (vb) { if (!me || !S.people.includes(me)) return toast("Tap your name in People first"); const s = S.stops[+vb.dataset.vote]; s.votes = s.votes || []; s.votes = s.votes.includes(me) ? s.votes.filter(x => x !== me) : [...s.votes, me]; render(); } };
 let eWho = null;
 $("#eWho").onclick = e => { const w = e.target.dataset.w; if (!w) return; e.target.classList.toggle("on"); };
 const addExp = () => { const n = $("#eName").value.trim(), a = parseFloat(String($("#ePrice").value).replace(/[^\d.]/g, "")); if (!S.people.length) return toast("Add people first"); if (!n || !(a > 0)) return toast("Need a name and amount");
   const w = [...document.querySelectorAll("#eWho .chip.on")].map(c => c.dataset.w); if (!w.length) return toast("Pick who shared it");
-  S.expenses.push({ name: n, amount: Math.round(a * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w }); $("#eName").value = ""; $("#ePrice").value = ""; render(); };
-$("#eAdd").onclick = addExp; $("#ePrice").onkeydown = e => { if (e.key === "Enter") addExp(); };
+  const rec = { name: n, amount: Math.round(a * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w };
+  if (editExp != null && S.expenses[editExp]) { S.expenses[editExp] = rec; logIt(`edited expense ${n}`); editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; } else { S.expenses.push(rec); logIt(`added expense ${n} ${rm(rec.amount)} (${rec.payer} paid)`); }
+  $("#eName").value = ""; $("#ePrice").value = ""; payerTouched = false; render(); };
+const startEditExp = i => { const x = S.expenses[i]; if (!x) return; editExp = i; $("#eName").value = x.name; $("#ePrice").value = x.amount; render(false); $("#ePayer").value = x.payer; const w = who(x); document.querySelectorAll("#eWho .chip").forEach(c => c.classList.toggle("on", w.includes(c.dataset.w))); $("#eAdd").textContent = "Save"; $("#eCancel").hidden = false; $("#expForm").scrollIntoView({ behavior: "smooth", block: "start" }); };
+$("#eCancel").onclick = () => { editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; $("#eName").value = ""; $("#ePrice").value = ""; render(false); };
+$("#ePayer").onchange = () => { payerTouched = true; }; $("#eAdd").onclick = addExp; $("#ePrice").onkeydown = e => { if (e.key === "Enter") addExp(); };
 $("#budget").onclick = e => { const i = e.target.dataset.bdel; if (i != null) { S.budget.splice(+i, 1); render(); } };
-$("#expenses").onclick = e => { const i = e.target.dataset.edel; if (i != null) { S.expenses.splice(+i, 1); render(); } };
-const addPack = () => { const n = $("#kName").value.trim(); if (!n) return; S.pack.push({ name: n, done: false }); $("#kName").value = ""; render(); };
+$("#expenses").onclick = e => { const i = e.target.dataset.edel; if (i != null) { const before = snap(), nm = S.expenses[+i].name; S.expenses.splice(+i, 1); if (editExp === +i) $("#eCancel").click(); logIt(`removed expense ${nm}`); render(); undoTo(before, `${nm} removed`); return; } const ed = e.target.closest("[data-eedit]"); if (ed) startEditExp(+ed.dataset.eedit); };
+const addPack = () => { const n = $("#kName").value.trim(); if (!n) return; S.pack.push({ name: n, done: false, who: $("#kWho").value || "" }); $("#kName").value = ""; $("#kWho").value = ""; render(); };
+document.querySelector(".pfilter").onclick = e => { if (e.target.dataset.pf) { if (e.target.dataset.pf === "mine" && !me) return toast("Tap your name in People first"); packFilter = e.target.dataset.pf; render(false); } };
 $("#kAdd").onclick = addPack; $("#kName").onkeydown = e => { if (e.key === "Enter") addPack(); };
 $("#kStarter").onclick = () => { for (const n of ["IC / passport", "Phone charger", "Power bank", "Toiletries", "Medicine", "Sunscreen", "Cash + cards", "Tickets / bookings", "Clothes", "Umbrella"]) if (!S.pack.some(k => k.name === n)) S.pack.push({ name: n, done: false }); render(); };
 $("#pack").onchange = e => { const i = e.target.dataset.k; if (i != null) { S.pack[+i].done = e.target.checked; render(); } };
-$("#pack").onclick = e => { const i = e.target.dataset.kdel; if (i != null) { S.pack.splice(+i, 1); render(); } };
-$("#copy").onclick = async () => {
+$("#pack").onclick = e => { const i = e.target.dataset.kdel; if (i != null) { const before = snap(), nm = S.pack[+i].name; S.pack.splice(+i, 1); render(); undoTo(before, `${nm} removed`); } };
+const summaryText = () => {
   const days = dayList(); let m = `${S.name || "Trip"}${S.from ? ` · ${dayLabel(S.from)}${S.to && S.to !== S.from ? " → " + dayLabel(S.to) : ""}` : ""}\n${S.people.join(", ")}\n`;
   for (const d of days) { const st = S.stops.filter(s => s.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); if (!st.length) continue; m += `\n${dayLabel(d)}\n` + st.map(s => `  ${s.time || "–"} ${s.name}${s.note ? " · " + s.note : ""}`).join("\n") + "\n"; }
   if (S.expenses.length) { m += `\nSpent ${rm(S.expenses.reduce((a, e) => a + e.amount, 0))}\n` + settle().map(([a, c, v]) => `${a} → ${c}: ${rm(v)}`).join("\n") + "\n"; }
-  try { await navigator.clipboard.writeText(m); toast("Copied. Paste in the group."); } catch (e) { prompt("Copy this", m); } };
-$("#share").onclick = async () => { const l = link(); try { await navigator.clipboard.writeText(l); toast(API ? "Link copied. Everyone with it sees live updates." : "Link copied: it carries the whole trip"); } catch (e) { prompt("Copy this link", l); } };
+  if (API && code) m += `\nLive plan: ${link()}\n`; return m; };
+$("#copy").onclick = async () => { const m = summaryText(); closeSheet(); try { await navigator.clipboard.writeText(m); toast("Copied. Paste in the group."); } catch (e) { prompt("Copy this", m); } };
+$("#waShare").onclick = () => { closeSheet(); open("https://wa.me/?text=" + encodeURIComponent(summaryText()), "_blank", "noopener"); };
+const closeSheet = () => $("#sheet").classList.remove("open");
+$("#shareBtn").onclick = () => $("#sheet").classList.toggle("open"); $("#sheetClose").onclick = closeSheet;
+$("#share").onclick = async () => { const l = link(); closeSheet(); try { await navigator.clipboard.writeText(l); toast(API ? "Link copied. Everyone with it sees live updates." : "Link copied: it carries the whole trip"); } catch (e) { prompt("Copy this link", l); } };
 // ---------- export (print → Save as PDF / share) ----------
 function exportHtml(){
   const days = dayList(), people = S.people, n = Math.max(1, people.length);
   const dateLine = S.from ? `${dayLabel(S.from)}${S.to && S.to !== S.from ? " – " + dayLabel(S.to) : ""} · ${days.length} day${days.length > 1 ? "s" : ""}` : `${days.length} day${days.length > 1 ? "s" : ""}`;
-  let h = `<div class="xbar"><button class="p" onclick="window.print()">Save as PDF / Print</button><button class="ghost" onclick="closeExport()">Back</button></div>`;
+  let h = `<div class="xbar"><button class="p" id="xPrint">Save as PDF / Print</button><button class="ghost" id="xBack">← Back</button></div>`;
   h += `<h1>✈️ ${esc(S.name || "Trip")}</h1><div class="xsub">${esc(dateLine)}${people.length ? " · " + esc(people.join(", ")) : ""}</div>`;
   h += `<h2>Itinerary</h2>` + days.map(d => { const st = S.stops.filter(x => x.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); if (!st.length) return "";
     return `<div class="xday">${dayLabel(d)}</div>` + st.map(x => `<div class="xstop"><span class="t">${esc(x.time || "—")}</span><div>${esc(x.name)}${x.note ? `<small>${esc(x.note)}</small>` : ""}</div></div>`).join(""); }).join("") || `<p class="xsub">Nothing planned yet.</p>`;
@@ -285,7 +329,11 @@ function exportHtml(){
 function openExport(){ $("#exportView").innerHTML = exportHtml(); document.body.classList.add("exporting"); scrollTo(0, 0); }
 function closeExport(){ document.body.classList.remove("exporting"); }
 addEventListener("afterprint", () => {});
-$("#export").onclick = openExport;
+$("#export").onclick = () => { closeSheet(); openExport(); };
+$("#exportView").onclick = e => { if (e.target.id === "xBack") closeExport(); if (e.target.id === "xPrint") window.print(); };
+// install prompt
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("#installBtn").hidden = false; });
+$("#installBtn").onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("#installBtn").hidden = true; };
 $("#menu").onclick = openDrawer; $("#reset").onclick = openDrawer; $("#drawerDim").onclick = closeDrawer; $("#drawerClose").onclick = closeDrawer; $("#newTrip").onclick = newTrip;
 $("#tripList").onclick = e => { const rm = e.target.dataset.rm; if (rm) { if (confirm("Remove this trip from your list?")) removeTrip(rm); return; } const o = e.target.closest("[data-open]"); if (o) openTrip(o.dataset.open); };
 $("#oldReset").onclick = () => { if (confirm("Start a new trip? The current one stays open for anyone who has its link.")) { S = blank(); code = API ? newCode() : ""; version = 0; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); render(); } };
