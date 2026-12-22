@@ -44,6 +44,12 @@
   </section>
 
   <section id="tab-plan">
+    <div class="card" id="aiCard" style="border:1px dashed var(--acc, #ff7a59)">
+      <b>✨ Plan it for me</b>
+      <textarea id="aiBrief" rows="3" placeholder="e.g. 3 days in Penang, 4 of us, love street food and nature, chill pace, budget RM300 each. Staying in George Town." style="width:100%;margin-top:8px;font:inherit;padding:8px;border:1px solid #ddd;border-radius:8px;box-sizing:border-box"></textarea>
+      <div class="row" style="margin-top:8px"><button class="p" id="aiGo">Generate itinerary</button><span class="mut small" id="aiStatus"></span></div>
+      <div id="aiPreview" hidden style="margin-top:10px"></div>
+    </div>
     <div class="card"><div class="row"><select id="sDay"></select><input id="sTime" type="time" style="width:110px"></div>
       <div class="row" style="margin-top:8px"><input id="sName" placeholder="Place or activity" style="flex:1"><button class="p" id="sAdd">Add</button></div>
       <input id="sNote" placeholder="Note (address, booking no., cost…)" style="width:100%;margin-top:8px"></div>
@@ -154,6 +160,33 @@ $("#pAdd").onclick = addPerson; $("#pName").onkeydown = e => { if (e.key === "En
 $("#people").onclick = e => { const p = e.target.dataset.p; if (!p) return; if (!confirm(`Remove ${p}?`)) return; S.people = S.people.filter(x => x !== p); S.expenses = S.expenses.filter(x => x.payer !== p).map(x => ({ ...x, who: x.who.filter(w => w !== p) })); render(); };
 const addStop = () => { const n = $("#sName").value.trim(); if (!n) return; S.stops.push({ day: $("#sDay").value, time: $("#sTime").value, name: n, note: $("#sNote").value.trim() }); $("#sName").value = ""; $("#sNote").value = ""; render(); };
 $("#sAdd").onclick = addStop; $("#sName").onkeydown = e => { if (e.key === "Enter") addStop(); }; $("#sNote").onkeydown = e => { if (e.key === "Enter") addStop(); };
+// ---------- AI itinerary ----------
+let aiResult = null;
+$("#aiGo").onclick = async () => {
+  const brief = $("#aiBrief").value.trim(); if (!brief && !S.to) return toast("Describe the trip first");
+  if (!API) return toast("Needs the sync server (API) to be set");
+  $("#aiGo").disabled = true; $("#aiStatus").textContent = "Thinking… 10–20 s"; $("#aiPreview").hidden = true;
+  try {
+    const days = dayList();
+    const r = await fetch(`${API}/ai/plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brief, to: S.to, dates: S.from ? `${S.from} to ${S.to || S.from}` : "", days: days.length, people: S.people.length ? `${S.people.length}: ${S.people.join(", ")}` : "" }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    aiResult = j; aiResult.days = days;
+    $("#aiPreview").innerHTML = days.map((d, di) => { const st = j.stops.filter(x => x.day === di + 1).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); if (!st.length) return "";
+      return `<div class="day"><h3>${dayLabel(d)}</h3>` + st.map(x => `<div class="stop"><span class="t">${esc(x.time || "—")}</span><div class="b"><b>${esc(x.name)}</b>${x.note ? `<span>${esc(x.note)}</span>` : ""}</div></div>`).join("") + `</div>`; }).join("")
+      + (j.pack.length ? `<p class="small mut" style="margin:8px 0 0">Pack: ${esc(j.pack.join(", "))}</p>` : "")
+      + `<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:6px"><button class="p" id="aiReplace">Use this plan</button><button id="aiAppend">Add to existing</button>${j.pack.length ? `<button id="aiPack">Add pack list</button>` : ""}<button class="ghost" id="aiAgain">Try again</button></div>`;
+    $("#aiPreview").hidden = false; $("#aiStatus").textContent = `${j.stops.length} stops`;
+  } catch (e) { $("#aiStatus").textContent = ""; toast(String(e.message || e).slice(0, 80)); }
+  $("#aiGo").disabled = false;
+};
+const aiStops = () => aiResult.stops.map(x => ({ day: aiResult.days[x.day - 1] || aiResult.days[0], time: x.time, name: x.name, note: x.note }));
+$("#aiPreview").onclick = e => {
+  if (!aiResult) return;
+  if (e.target.id === "aiReplace") { if (S.stops.length && !confirm("Replace the current plan?")) return; S.stops = aiStops(); $("#aiPreview").hidden = true; toast("Plan added"); render(); }
+  if (e.target.id === "aiAppend") { S.stops.push(...aiStops()); $("#aiPreview").hidden = true; toast("Added"); render(); }
+  if (e.target.id === "aiPack") { for (const n of aiResult.pack) if (!S.pack.some(k => k.name.toLowerCase() === n.toLowerCase())) S.pack.push({ name: n, done: false }); toast("Pack list added"); render(); }
+  if (e.target.id === "aiAgain") $("#aiGo").click();
+};
 $("#plan").onclick = e => { const i = e.target.dataset.sdel; if (i != null) { S.stops.splice(+i, 1); render(); } };
 let eWho = null;
 $("#eWho").onclick = e => { const w = e.target.dataset.w; if (!w) return; e.target.classList.toggle("on"); };

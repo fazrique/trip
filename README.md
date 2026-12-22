@@ -8,6 +8,10 @@ Group trip planner with money, in one file.
 - **Share link** carries the whole trip; **Copy summary** makes a WhatsApp message.
 - Offline, installable (GitHub Pages → Chrome → Install app). Data lives on the phone.
 
+## ✨ Plan it for me
+Plan tab → type the trip in one sentence → **Generate itinerary** → preview → **Use this plan** / **Add to existing** / **Add pack list**.
+Needs `LLM_API_KEY` on the trip-sync server (see its README; Groq is free).
+
 ## Live sync
 Every trip gets a code in the link (`…/trip/#xe8hhs2w`). Everyone who opens it sees the same trip and can edit;
 changes reach the others within about 4 seconds ("● live" in the header). Needs the `trip-sync` server:
