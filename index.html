@@ -46,6 +46,7 @@
   #exportView .xfoot{margin-top:26px;font-size:10.5px;color:#9a948e;display:flex;justify-content:space-between}
   #exportView .xbar{position:sticky;top:0;background:#fff;padding:10px 0;display:flex;gap:8px;border-bottom:1px solid #eee;margin-bottom:12px}
   @media print{#exportView .xbar{display:none}@page{margin:14mm}}
+  .msg{max-width:88%;padding:10px 12px;border-radius:14px;margin:6px 0;white-space:pre-wrap;font-size:15px;line-height:1.4}.msg.u{margin-left:auto;background:var(--acc);color:#fff;border-bottom-right-radius:4px}.msg.a{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}.msg.a.think{color:var(--mut);font-style:italic}
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;display:flex;gap:10px;align-items:center;max-width:92vw;z-index:60}.toast.show{opacity:1;pointer-events:auto}.toast button{background:none;border:0;color:#ffb199;font:inherit;font-weight:700;padding:0}
   .stop .acts{display:flex;gap:2px;flex:none}.stop .acts button{padding:4px 6px;font-size:13px}.stop .acts .v.on{color:var(--acc);font-weight:700}
   .stop .b b{cursor:pointer}.stop .b .by{color:var(--mut);font-size:11px;margin-left:6px}
@@ -64,7 +65,7 @@
   <button class="menu" id="menu" title="My trips">☰</button>
   <h1>✈️ <input id="name" placeholder="Trip name" autocomplete="off"></h1>
   <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span id="sync" class="small"></span></div>
-  <div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button></div>
+  <div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button><button data-t="ask">Ask</button></div>
 </header>
 <main>
   <section id="tab-people" hidden>
@@ -93,6 +94,13 @@
     <h2>Expenses</h2><div class="card" id="expenses"></div>
     <h2>Balances</h2><div class="card" id="balances"></div>
     <h2>Settle up</h2><div class="card" id="settle"></div>
+  </section>
+
+  <section id="tab-ask" hidden>
+    <div class="card" style="border:1px dashed var(--acc)"><b>✨ Ask about this trip</b><p class="mut small" style="margin:4px 0 0">It knows your plan, people, money and pack list. Try: "who still owes who?", "food near Penang Hill?", "what if it rains on day 2?"</p></div>
+    <div id="askLog"></div>
+    <div class="card"><div class="row"><input id="askQ" placeholder="Ask anything…" style="flex:1" autocomplete="off"><button class="p" id="askGo">Ask</button></div>
+      <div class="row" style="margin-top:8px;justify-content:space-between"><div class="chips" id="askSugg"></div><button class="ghost small" id="askClear">Clear</button></div></div>
   </section>
 
   <section id="tab-pack" hidden>
@@ -194,7 +202,8 @@ function render(local = true){
   if (S.from) { const dl = Math.round((new Date(S.from) - new Date(todayISO)) / 86400000); if (dl > 0) dtxt += ` · in ${dl} day${dl > 1 ? "s" : ""}`; else if (days.includes(todayISO)) dtxt += ` · day ${days.indexOf(todayISO) + 1} of ${days.length}`; else if (dl < 0 && todayISO > (S.to || S.from)) dtxt += " · done"; }
   $("#days").textContent = dtxt;
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
-  for (const t of ["people", "plan", "money", "pack"]) $("#tab-" + t).hidden = t !== tab;
+  for (const t of ["people", "plan", "money", "pack", "ask"]) $("#tab-" + t).hidden = t !== tab;
+  if (tab === "ask") renderAsk();
   aiLog();
   // people
   $("#people").innerHTML = S.people.map(p => `<span class="chip on${p === me ? " me" : ""}" data-me="${esc(p)}">${esc(p)}${p === me ? " (you)" : ""}<span class="x" data-p="${esc(p)}">✕</span></span>`).join("") || '<span class="mut small">Nobody yet. Add the group.</span>';
@@ -334,6 +343,42 @@ $("#exportView").onclick = e => { if (e.target.id === "xBack") closeExport(); if
 // install prompt
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("#installBtn").hidden = false; });
 $("#installBtn").onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("#installBtn").hidden = true; };
+// ---------- Ask (Q&A grounded in the trip) ----------
+const askKey = () => "ask:" + (code || "local");
+const askHist = () => { try { return JSON.parse(localStorage.getItem(askKey()) || "[]"); } catch (e) { return []; } };
+const askSave = h => { try { localStorage.setItem(askKey(), JSON.stringify(h.slice(-30))); } catch (e) {} };
+function tripSummary(){
+  const days = dayList(), b = balances(), st = settle(), bud = S.budget || [];
+  let t = `Trip: ${S.name || "(unnamed)"}\nDates: ${S.from ? S.from + " to " + (S.to || S.from) : "not set"} (${days.length} day${days.length > 1 ? "s" : ""})\nPeople (${S.people.length}): ${S.people.join(", ") || "none"}${me ? `\nThe person asking is: ${me}` : ""}\n\nITINERARY:\n`;
+  for (const d of days) { const ss = S.stops.filter(x => x.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); t += `${dayLabel(d)}: ` + (ss.map(x => `${x.time || "--:--"} ${x.name}${x.note ? " (" + x.note + ")" : ""}${(x.votes || []).length ? " [" + x.votes.length + " votes]" : ""}`).join("; ") || "nothing planned") + "\n"; }
+  t += `\nEXPENSES (${S.expenses.length}, total RM ${S.expenses.reduce((a, e) => a + e.amount, 0).toFixed(2)}):\n` + (S.expenses.map(e => `${e.name} RM ${e.amount.toFixed(2)} paid by ${e.payer}, shared by ${who(e).join("/") || "everyone"}`).join("\n") || "none") + "\n";
+  t += `BALANCES: ` + S.people.map(p => `${p} ${b[p] > 0.005 ? "gets back" : b[p] < -0.005 ? "owes" : "square"} RM ${Math.abs(b[p] || 0).toFixed(2)}`).join("; ") + `\nSETTLE UP: ` + (st.map(([a, c, v]) => `${a} pays ${c} RM ${v.toFixed(2)}`).join("; ") || "nothing") + "\n";
+  if (bud.length) t += `BUDGET ESTIMATE per person: ` + bud.map(x => `${x.name} RM ${x.amount.toFixed(2)}`).join("; ") + ` = RM ${bud.reduce((a, x) => a + x.amount, 0).toFixed(2)}\n`;
+  t += `PACK LIST: ` + (S.pack.map(k => `${k.name}${k.who ? " (" + k.who + ")" : ""}${k.done ? " ✓" : ""}`).join(", ") || "empty");
+  return t;
+}
+function renderAsk(){
+  const h = askHist();
+  $("#askLog").innerHTML = h.map(m => `<div class="msg ${m.role === "user" ? "u" : "a"}">${esc(m.content)}</div>`).join("");
+  const sugg = ["Who still owes who?", "How much have we spent on food?", S.stops.length ? "Is day 1 too packed?" : "What should we not miss here?", "What's the weather usually like?", "Any cheap eats near our stops?"];
+  $("#askSugg").innerHTML = sugg.slice(0, 3).map(q => `<span class="chip" data-q="${esc(q)}">${esc(q)}</span>`).join("");
+  $("#askLog").scrollIntoView({ block: "end" });
+}
+async function ask(q){
+  q = (q || "").trim(); if (!q) return; if (!API) return toast("Needs the sync server (API) to be set");
+  const h = askHist(); h.push({ role: "user", content: q }); askSave(h); renderAsk();
+  $("#askQ").value = ""; $("#askGo").disabled = true;
+  const think = document.createElement("div"); think.className = "msg a think"; think.textContent = "Thinking…"; $("#askLog").appendChild(think); think.scrollIntoView({ block: "end" });
+  try {
+    const r = await fetch(`${API}/ai/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, history: h.slice(-10, -1), trip: tripSummary() }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    h.push({ role: "assistant", content: j.answer || "(no answer)" }); askSave(h);
+  } catch (e) { h.push({ role: "assistant", content: "Couldn't answer: " + String(e.message || e).slice(0, 80) }); askSave(h); }
+  $("#askGo").disabled = false; renderAsk(); $("#askQ").focus();
+}
+$("#askGo").onclick = () => ask($("#askQ").value); $("#askQ").onkeydown = e => { if (e.key === "Enter") ask($("#askQ").value); };
+$("#askSugg").onclick = e => { if (e.target.dataset.q) ask(e.target.dataset.q); };
+$("#askClear").onclick = () => { askSave([]); renderAsk(); };
 $("#menu").onclick = openDrawer; $("#reset").onclick = openDrawer; $("#drawerDim").onclick = closeDrawer; $("#drawerClose").onclick = closeDrawer; $("#newTrip").onclick = newTrip;
 $("#tripList").onclick = e => { const rm = e.target.dataset.rm; if (rm) { if (confirm("Remove this trip from your list?")) removeTrip(rm); return; } const o = e.target.closest("[data-open]"); if (o) openTrip(o.dataset.open); };
 $("#oldReset").onclick = () => { if (confirm("Start a new trip? The current one stays open for anyone who has its link.")) { S = blank(); code = API ? newCode() : ""; version = 0; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); render(); } };
