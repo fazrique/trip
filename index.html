@@ -50,6 +50,7 @@
   .toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;display:flex;gap:10px;align-items:center;max-width:92vw;z-index:60}.toast.show{opacity:1;pointer-events:auto}.toast button{background:none;border:0;color:#ffb199;font:inherit;font-weight:700;padding:0}
   .stop .acts{display:flex;gap:2px;flex:none}.stop .acts button{padding:4px 6px;font-size:13px}.stop .acts .v.on{color:var(--acc);font-weight:700}
   .stop .b b{cursor:pointer}.stop .b .by{color:var(--mut);font-size:11px;margin-left:6px}
+  .lc{color:var(--mut);font-weight:400;font-size:12px;margin-left:4px;white-space:nowrap}.near .chips a{text-decoration:none}#curBar select{width:auto;padding:2px 6px;font-size:12px}
   .card.day.today{border-color:var(--acc)}.card.day.today h3 span.tdy{background:var(--acc);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:6px}
   .exp .ed{cursor:pointer}
   .chip .x{margin-left:6px;opacity:.6}.chip.me{outline:2px solid var(--acc);outline-offset:2px}
@@ -88,7 +89,8 @@
 
   <section id="tab-money" hidden>
     <div id="budgetWrap" hidden><h2 style="margin-top:0">Budget estimate <span class="mut small" style="font-weight:normal">(from AI plan)</span></h2><div class="card" id="budget"></div></div>
-    <div class="card" id="expForm"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"></div>
+    <div class="row small mut" id="curBar" style="margin:0 0 8px;align-items:center;gap:6px"><span id="curTxt"></span><select id="curSel"></select></div>
+    <div class="card" id="expForm"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"><button class="ghost" id="eCur" title="Enter in local currency" hidden>RM</button></div>
       <div class="row" style="margin-top:8px"><select id="ePayer" style="flex:1"></select><button class="p" id="eAdd">Add</button><button class="ghost" id="eCancel" hidden>Cancel</button></div>
       <div class="chips" id="eWho" style="margin-top:8px"></div><p class="mut small" style="margin:6px 0 0">Who shared it. Everyone by default.</p></div>
     <h2>Expenses</h2><div class="card" id="expenses"></div>
@@ -98,6 +100,7 @@
 
   <section id="tab-ask" hidden>
     <div class="card" style="border:1px dashed var(--acc)"><b>✨ Ask about this trip</b><p class="mut small" style="margin:4px 0 0">It knows your plan, people, money and pack list. Try: "who still owes who?", "food near Penang Hill?", "what if it rains on day 2?"</p></div>
+    <div class="card near" id="near"><div class="row" style="justify-content:space-between;align-items:center"><b>📍 What's near me now</b><button class="ghost small" id="nearGo">Find me</button></div><div id="nearBody" class="small mut" style="margin-top:6px">Uses your phone GPS. Shows food, toilets, ATMs around you and sets the local currency.</div></div>
     <div id="askLog"></div>
     <div class="card"><div class="row"><input id="askQ" placeholder="Ask anything…" style="flex:1" autocomplete="off"><button class="p" id="askGo">Ask</button></div>
       <div class="row" style="margin-top:8px;justify-content:space-between"><div class="chips" id="askSugg"></div><button class="ghost small" id="askClear">Clear</button></div></div>
@@ -127,8 +130,25 @@
 "use strict";
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const rm = n => "RM " + (Math.round(n * 100) / 100).toFixed(2);
+// ---------- currency (country → currency, rates from open.er-api.com, free) ----------
+const CUR = { JP: "JPY", TH: "THB", ID: "IDR", SG: "SGD", KR: "KRW", VN: "VND", CN: "CNY", HK: "HKD", MO: "MOP", TW: "TWD", PH: "PHP", KH: "KHR", LA: "LAK", MM: "MMK", BN: "BND", IN: "INR", LK: "LKR", NP: "NPR", MV: "MVR", AU: "AUD", NZ: "NZD", GB: "GBP", US: "USD", CA: "CAD", CH: "CHF", TR: "TRY", AE: "AED", SA: "SAR", QA: "QAR", EG: "EGP", MA: "MAD", ZA: "ZAR", BD: "BDT", PK: "PKR", NO: "NOK", SE: "SEK", DK: "DKK", CZ: "CZK", PL: "PLN", HU: "HUF", MX: "MXN", BR: "BRL" };
+for (const c of "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ")) CUR[c] = "EUR";
+const SYM = { JPY: "¥", THB: "฿", IDR: "Rp", SGD: "S$", KRW: "₩", VND: "₫", CNY: "¥", HKD: "HK$", TWD: "NT$", PHP: "₱", INR: "₹", AUD: "A$", NZD: "NZ$", GBP: "£", USD: "$", CAD: "C$", EUR: "€", TRY: "₺", AED: "AED ", SAR: "SAR ", KHR: "៛", BND: "B$", CHF: "CHF ", KRW: "₩" };
+const NODEC = new Set(["JPY", "KRW", "VND", "IDR", "KHR", "LAK", "MMK", "HUF"]);
+let fx = null; try { fx = JSON.parse(localStorage.getItem("fx:MYR") || "null"); } catch (e) {}
+async function loadFx(){ if (!S.cur || (fx && Date.now() - fx.at < 12 * 3600e3 && fx.rates && fx.rates[S.cur])) return; try { const j = await (await fetch("https://open.er-api.com/v6/latest/MYR")).json(); if (j && j.rates) { fx = { rates: j.rates, at: Date.now() }; localStorage.setItem("fx:MYR", JSON.stringify(fx)); render(false); } } catch (e) {} }
+const rate = () => (S.cur && fx && fx.rates && fx.rates[S.cur]) || 0;
+const fmtLocal = (n, c = S.cur) => { const r = c === S.cur ? rate() : 0; if (!r) return ""; const v = n * r; return (SYM[c] || c + " ") + (NODEC.has(c) ? Math.round(v).toLocaleString("en") : v.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); };
+const lc = n => { const t = fmtLocal(n); return t ? `<small class="lc">≈ ${t}</small>` : ""; };
+const rmx = n => rm(n) + lc(n);
+const localIn = (v, c) => (SYM[c] || c + " ") + (NODEC.has(c) ? Math.round(v).toLocaleString("en") : Number(v).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+let entryCur = "RM";
+function renderCur(){ const list = ["", ...new Set(Object.values(CUR))].sort(); $("#curSel").innerHTML = list.map(c => `<option value="${c}"${c === (S.cur || "") ? " selected" : ""}>${c || "RM only"}</option>`).join("");
+  const r = rate(); $("#curTxt").textContent = S.cur ? (r ? `Local currency ${S.cur}: RM 1 ≈ ${localIn(r, S.cur)} · also shown beside RM` : `Local currency ${S.cur} (getting rate…)`) : "Abroad? Pick the local currency, or use “Find me” in Ask:";
+  if (!S.cur) entryCur = "RM"; $("#eCur").hidden = !S.cur || !r; $("#eCur").textContent = entryCur; $("#ePrice").placeholder = entryCur === "RM" ? "RM" : SYM[S.cur] || S.cur; loadFx(); }
+
 const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync server. Empty string = no live sync (link-sharing only)
-const blank = () => ({ name: "", from: "", to: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [], log: [] });
+const blank = () => ({ name: "", from: "", to: "", cur: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [], log: [] });
 let S = blank(), tab = "plan";
 let code = "", version = 0, syncState = "off", pushT = null;
 let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null;
@@ -220,12 +240,13 @@ function render(local = true){
   $("#eWho").innerHTML = S.people.map(p => `<span class="chip on" data-w="${esc(p)}">${esc(p)}</span>`).join("");
   const bud = S.budget || [], budTot = bud.reduce((a, x) => a + x.amount, 0), n = Math.max(1, S.people.length);
   $("#budgetWrap").hidden = !bud.length;
-  $("#budget").innerHTML = bud.map((x, i) => `<div class="exp"><div><b>${esc(x.name)}</b><small>${esc(x.note || "")}</small></div><span>${rm(x.amount)}<small> /person</small></span><button class="ghost" data-bdel="${i}">✕</button></div>`).join("")
-    + `<div class="exp" style="border-top:1px solid #e5e5e5;margin-top:6px;padding-top:8px"><b>Per person</b><b>${rm(budTot)}</b></div>` + (S.people.length ? `<div class="exp"><span class="mut">Group of ${S.people.length}</span><b>${rm(budTot * n)}</b></div>` : "") + `<p class="mut small" style="margin:6px 0 0">Estimates only. Real spending goes in Expenses below.</p>`;
+  $("#budget").innerHTML = bud.map((x, i) => `<div class="exp"><div><b>${esc(x.name)}</b><small>${esc(x.note || "")}</small></div><span>${rmx(x.amount)}<small> /person</small></span><button class="ghost" data-bdel="${i}">✕</button></div>`).join("")
+    + `<div class="exp" style="border-top:1px solid #e5e5e5;margin-top:6px;padding-top:8px"><b>Per person</b><b>${rmx(budTot)}</b></div>` + (S.people.length ? `<div class="exp"><span class="mut">Group of ${S.people.length}</span><b>${rmx(budTot * n)}</b></div>` : "") + `<p class="mut small" style="margin:6px 0 0">Estimates only. Real spending goes in Expenses below.</p>`;
   const total = S.expenses.reduce((a, e) => a + e.amount, 0);
-  $("#expenses").innerHTML = (S.expenses.map((e, i) => `<div class="exp${editExp === i ? " editing" : ""}"><div class="ed" data-eedit="${i}"><b>${esc(e.name)}</b><small>${esc(e.payer)} paid · ${who(e).length === S.people.length ? "everyone" : esc(who(e).join(", "))}</small></div><div style="text-align:right">${rm(e.amount)}<br><button class="ghost small" data-edel="${i}">remove</button></div></div>`).join("") || '<p class="mut small" style="margin:0">No expenses yet.</p>') + (S.expenses.length ? `<div class="bal" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><b>Total</b><b>${rm(total)}</b></div><div class="bal mut small"><span>Per person (equal)</span><span>${S.people.length ? rm(total / S.people.length) : "–"}</span></div>` : "");
-  const b = balances(); $("#balances").innerHTML = S.people.map(p => `<div class="bal"><span>${esc(p)}</span><span class="${b[p] > 0.005 ? "pos" : b[p] < -0.005 ? "neg" : "mut"}">${b[p] > 0.005 ? "gets back " : b[p] < -0.005 ? "owes " : ""}${rm(Math.abs(b[p]))}</span></div>`).join("") || '<p class="mut small" style="margin:0">Add people.</p>';
-  const st = settle(); $("#settle").innerHTML = st.length ? st.map(([a, c, v]) => `<div class="settle"><span>${esc(a)} → ${esc(c)}</span><b>${rm(v)}</b></div>`).join("") + `<p class="mut small" style="margin:6px 0 0">${st.length} transfer${st.length > 1 ? "s" : ""} and everyone is square.</p>` : '<p class="mut small" style="margin:0">All square.</p>';
+  $("#expenses").innerHTML = (S.expenses.map((e, i) => `<div class="exp${editExp === i ? " editing" : ""}"><div class="ed" data-eedit="${i}"><b>${esc(e.name)}</b><small>${e.orig ? `${esc(localIn(e.orig.amt, e.orig.cur))} · ` : ""}${esc(e.payer)} paid · ${who(e).length === S.people.length ? "everyone" : esc(who(e).join(", "))}</small></div><div style="text-align:right">${rmx(e.amount)}<br><button class="ghost small" data-edel="${i}">remove</button></div></div>`).join("") || '<p class="mut small" style="margin:0">No expenses yet.</p>') + (S.expenses.length ? `<div class="bal" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><b>Total</b><b>${rmx(total)}</b></div><div class="bal mut small"><span>Per person (equal)</span><span>${S.people.length ? rmx(total / S.people.length) : "–"}</span></div>` : "");
+  const b = balances(); $("#balances").innerHTML = S.people.map(p => `<div class="bal"><span>${esc(p)}</span><span class="${b[p] > 0.005 ? "pos" : b[p] < -0.005 ? "neg" : "mut"}">${b[p] > 0.005 ? "gets back " : b[p] < -0.005 ? "owes " : ""}${rmx(Math.abs(b[p]))}</span></div>`).join("") || '<p class="mut small" style="margin:0">Add people.</p>';
+  renderCur();
+  const st = settle(); $("#settle").innerHTML = st.length ? st.map(([a, c, v]) => `<div class="settle"><span>${esc(a)} → ${esc(c)}</span><b>${rmx(v)}</b></div>`).join("") + `<p class="mut small" style="margin:6px 0 0">${st.length} transfer${st.length > 1 ? "s" : ""} and everyone is square.</p>` : '<p class="mut small" style="margin:0">All square.</p>';
   // pack
   const done = S.pack.filter(k => k.done).length;
   const shown = S.pack.map((k, i) => ({ ...k, i })).filter(k => packFilter === "all" || !k.who || k.who === me);
@@ -300,10 +321,13 @@ let eWho = null;
 $("#eWho").onclick = e => { const w = e.target.dataset.w; if (!w) return; e.target.classList.toggle("on"); };
 const addExp = () => { const n = $("#eName").value.trim(), a = parseFloat(String($("#ePrice").value).replace(/[^\d.]/g, "")); if (!S.people.length) return toast("Add people first"); if (!n || !(a > 0)) return toast("Need a name and amount");
   const w = [...document.querySelectorAll("#eWho .chip.on")].map(c => c.dataset.w); if (!w.length) return toast("Pick who shared it");
-  const rec = { name: n, amount: Math.round(a * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w };
+  const r = rate(), local = entryCur !== "RM" && r; const amt = local ? a / r : a;
+  const rec = { name: n, amount: Math.round(amt * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w }; if (local) rec.orig = { cur: entryCur, amt: a };
   if (editExp != null && S.expenses[editExp]) { S.expenses[editExp] = rec; logIt(`edited expense ${n}`); editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; } else { S.expenses.push(rec); logIt(`added expense ${n} ${rm(rec.amount)} (${rec.payer} paid)`); }
   $("#eName").value = ""; $("#ePrice").value = ""; payerTouched = false; render(); };
 const startEditExp = i => { const x = S.expenses[i]; if (!x) return; editExp = i; $("#eName").value = x.name; $("#ePrice").value = x.amount; render(false); $("#ePayer").value = x.payer; const w = who(x); document.querySelectorAll("#eWho .chip").forEach(c => c.classList.toggle("on", w.includes(c.dataset.w))); $("#eAdd").textContent = "Save"; $("#eCancel").hidden = false; $("#expForm").scrollIntoView({ behavior: "smooth", block: "start" }); };
+$("#eCur").onclick = () => { entryCur = entryCur === "RM" && S.cur ? S.cur : "RM"; renderCur(); $("#ePrice").focus(); };
+$("#curSel").onchange = e => { S.cur = e.target.value; entryCur = "RM"; changed(); render(false); loadFx(); };
 $("#eCancel").onclick = () => { editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; $("#eName").value = ""; $("#ePrice").value = ""; render(false); };
 $("#ePayer").onchange = () => { payerTouched = true; }; $("#eAdd").onclick = addExp; $("#ePrice").onkeydown = e => { if (e.key === "Enter") addExp(); };
 $("#budget").onclick = e => { const i = e.target.dataset.bdel; if (i != null) { S.budget.splice(+i, 1); render(); } };
@@ -355,7 +379,7 @@ const askHist = () => { try { return JSON.parse(localStorage.getItem(askKey()) |
 const askSave = h => { try { localStorage.setItem(askKey(), JSON.stringify(h.slice(-30))); } catch (e) {} };
 function tripSummary(){
   const days = dayList(), b = balances(), st = settle(), bud = S.budget || [];
-  let t = `Trip: ${S.name || "(unnamed)"}\nDates: ${S.from ? S.from + " to " + (S.to || S.from) : "not set"} (${days.length} day${days.length > 1 ? "s" : ""})\nPeople (${S.people.length}): ${S.people.join(", ") || "none"}${me ? `\nThe person asking is: ${me}` : ""}\n\nITINERARY:\n`;
+  let t = `Trip: ${S.name || "(unnamed)"}${S.cur ? `\nLocal currency: ${S.cur}${rate() ? ` (RM 1 = ${localIn(rate(), S.cur)})` : ""}` : ""}${here ? `\nUser's current GPS location: ${[here.city, here.country].filter(Boolean).join(", ")} (${here.lat}, ${here.lon})` : ""}\nDates: ${S.from ? S.from + " to " + (S.to || S.from) : "not set"} (${days.length} day${days.length > 1 ? "s" : ""})\nPeople (${S.people.length}): ${S.people.join(", ") || "none"}${me ? `\nThe person asking is: ${me}` : ""}\n\nITINERARY:\n`;
   for (const d of days) { const ss = S.stops.filter(x => x.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); t += `${dayLabel(d)}: ` + (ss.map(x => `${x.time || "--:--"} ${x.name}${x.note ? " (" + x.note + ")" : ""}${(x.votes || []).length ? " [" + x.votes.length + " votes]" : ""}`).join("; ") || "nothing planned") + "\n"; }
   t += `\nEXPENSES (${S.expenses.length}, total RM ${S.expenses.reduce((a, e) => a + e.amount, 0).toFixed(2)}):\n` + (S.expenses.map(e => `${e.name} RM ${e.amount.toFixed(2)} paid by ${e.payer}, shared by ${who(e).join("/") || "everyone"}`).join("\n") || "none") + "\n";
   t += `BALANCES: ` + S.people.map(p => `${p} ${b[p] > 0.005 ? "gets back" : b[p] < -0.005 ? "owes" : "square"} RM ${Math.abs(b[p] || 0).toFixed(2)}`).join("; ") + `\nSETTLE UP: ` + (st.map(([a, c, v]) => `${a} pays ${c} RM ${v.toFixed(2)}`).join("; ") || "nothing") + "\n";
@@ -391,6 +415,22 @@ async function ask(q){
 }
 $("#askLog").onclick = e => { const act = e.target.dataset.act; if (!act) return; const card = e.target.closest("[data-plan]"); const plan = card && askPlans[card.dataset.plan]; if (!plan) return;
   const done = applyPlan(plan, act); if (done || act === "cancel") { card.remove(); delete askPlans[card.dataset.plan]; if (act !== "cancel") { const h = askHist(); h.push({ role: "assistant", content: act === "append" ? "Added those stops to your plan." : "Plan updated." }); askSave(h); renderAsk(); } } };
+// ---------- near me (GPS → reverse geocode → maps links, currency, AI) ----------
+let here = null;
+const mapsNear = (what, la, lo) => `https://www.google.com/maps/search/${encodeURIComponent(what)}/@${la},${lo},16z`;
+function renderNear(){ if (!here) return; const { lat, lon, city, country, cc } = here; const nowS = new Date().toLocaleTimeString("en-MY", { hour: "2-digit", minute: "2-digit" });
+  const chips = [["🍜 Food", "restaurants"], ["☕ Cafe", "cafe"], ["🚻 Toilet", "public toilet"], ["🏪 Convenience", "convenience store"], ["🏧 ATM", "atm"], ["🚇 Station", "train station"], ["💊 Pharmacy", "pharmacy"], ["🛒 Supermarket", "supermarket"]];
+  $("#nearBody").innerHTML = `<div style="color:var(--fg)"><b>${esc([city, country].filter(Boolean).join(", ") || "Unknown place")}</b> · ${nowS}${S.cur && rate() ? ` · RM 1 ≈ ${esc(localIn(rate(), S.cur))}` : ""}</div><div class="chips" style="margin-top:6px">${chips.map(([t, q]) => `<a class="chip" target="_blank" rel="noopener" href="${mapsNear(q, lat, lon)}">${t}</a>`).join("")}</div><div class="row" style="margin-top:8px"><button class="p small" id="nearAi">✨ What should I do nearby?</button><a class="ghost small" style="text-decoration:none;padding:6px 10px" target="_blank" rel="noopener" href="https://www.google.com/maps/@${lat},${lon},17z">Open map</a></div>`; }
+async function findMe(){ if (!navigator.geolocation) return toast("No GPS on this device"); $("#nearGo").disabled = true; $("#nearBody").textContent = "Locating…";
+  navigator.geolocation.getCurrentPosition(async pos => { const lat = +pos.coords.latitude.toFixed(5), lon = +pos.coords.longitude.toFixed(5); here = { lat, lon, city: "", country: "", cc: "" };
+    try { const g = await (await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`)).json(); here.city = g.city || g.locality || g.principalSubdivision || ""; here.country = g.countryName || ""; here.cc = g.countryCode || ""; } catch (e) {}
+    const want = here.cc === "MY" ? "" : (CUR[here.cc] || ""); if (here.cc && want !== (S.cur || "")) { S.cur = want; entryCur = "RM"; changed(); toast(want ? `Local currency set to ${want}` : "Back in Malaysia — RM only"); }
+    $("#nearGo").disabled = false; $("#nearGo").textContent = "Refresh"; renderNear(); await loadFx(); renderNear(); render(false);
+  }, err => { $("#nearGo").disabled = false; $("#nearBody").textContent = err.code === 1 ? "Location blocked. Allow location for this site in your browser settings, then try again." : "Couldn't get your location. Try again outdoors or with Wi-Fi on."; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); }
+$("#nearGo").onclick = findMe;
+$("#near").onclick = e => { if (e.target.id !== "nearAi" || !here) return; const todayISO = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), hhmm = new Date().toTimeString().slice(0, 5);
+  const next = S.stops.filter(x => x.day === todayISO && (x.time || "99") >= hhmm).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"))[0];
+  ask(`I'm at ${[here.city, here.country].filter(Boolean).join(", ") || `${here.lat}, ${here.lon}`} right now, local time ${hhmm}.${next ? ` My next planned stop is ${next.name} at ${next.time || "no fixed time"}.` : " Nothing else planned today."} What can I do, see or eat near here in the meantime? Give 3-5 concrete nearby ideas with rough walking distance and cost${S.cur ? ` in ${S.cur} and RM` : ""}.`); };
 $("#askGo").onclick = () => ask($("#askQ").value); $("#askQ").onkeydown = e => { if (e.key === "Enter") ask($("#askQ").value); };
 $("#askSugg").onclick = e => { if (e.target.dataset.q) ask(e.target.dataset.q); };
 $("#askClear").onclick = () => { askSave([]); renderAsk(); };
