@@ -85,6 +85,7 @@
   .prog{margin-top:8px;font-size:12.5px;font-weight:600;background:rgba(0,0,0,.16);border-radius:10px;padding:6px 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}.prog span+span::before{content:"·";margin-right:6px;opacity:.7}.prog:empty{display:none}
   .next{display:flex;align-items:center;gap:8px;background:var(--accA);border:1px solid rgba(255,122,89,.3);border-radius:12px;padding:8px 10px;margin:0 0 8px;font-size:13.5px}.next b{color:var(--acc)}.next .in{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}
   .card.day.past{opacity:.75;padding:10px 14px}.card.day.past h3{margin:0;cursor:pointer}.card.day.past h3 span::after{content:" ▸";opacity:.6}.card.day.past.open{opacity:1;padding:14px}.card.day.past.open h3{margin-bottom:8px}.card.day.past.open h3 span::after{content:" ▾"}
+  .inbx{border:1px dashed rgba(255,122,89,.5);border-radius:12px;padding:8px 10px;margin-top:6px;background:var(--accA)}.inbx .acts{display:flex;gap:6px;margin-top:6px}.inbx small.src{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}
   .pin{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.3)}.pin.me{background:linear-gradient(135deg,#34d399,#10b981)}.pin.old{filter:grayscale(.8);opacity:.75}.pin.meet{background:#fbbf24;color:#111;font-size:16px;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}.pin.meet span{transform:rotate(45deg)}
   .wrow{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}.wrow:first-child{border-top:0}.wrow small{color:var(--mut);display:block;font-size:12px}.wrow a{text-decoration:none;font-size:13px;font-weight:600;color:var(--acc)}
   #whereMap .leaflet-control-attribution{font-size:9px}
@@ -128,6 +129,11 @@
     </div>
     <div class="card" id="bkCard"><div class="row" style="justify-content:space-between"><b>🧾 Bookings</b><button class="ghost small" id="bkToggle">+ Add</button></div>
       <div id="bkList" style="margin-top:4px"></div>
+      <div id="bkInbox" hidden style="margin-top:8px"></div>
+      <details id="bkMail" style="margin-top:8px"><summary class="mut small" style="cursor:pointer">📥 Auto-import bookings from Gmail</summary>
+        <div class="small mut" style="margin-top:6px;line-height:1.5">A tiny script in <b>your own</b> Google account checks your Gmail every hour for booking confirmations and sends only those to this trip. You then tap Add or Ignore here.
+          <ol style="margin:6px 0 0 18px;padding:0"><li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> → new project.</li><li>Delete what's there, paste the script: <button class="ghost small" id="bkCopyScript">Copy script</button></li><li>Run ▶ <b>scan</b> once → Allow (it's your own script reading your own Gmail).</li><li>Triggers ⏰ → Add → <b>scan</b>, Time-driven, every hour → Save.</li></ol>
+          Each friend can do the same with the same trip code. Stop any time by deleting the trigger.</div></details>
       <div id="bkForm">
         <textarea id="bkText" rows="3" placeholder="Paste the confirmation email / SMS / e-ticket text here…"></textarea>
         <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="p" id="bkAi">✨ Read it</button><button class="ghost fileBtn">📷 Photo / screenshot<input type="file" id="bkImg" accept="image/*"></button><button class="ghost" id="bkManual">✍️ Type manually</button><span class="mut small" id="bkStatus"></span></div>
@@ -235,7 +241,7 @@ const save = () => { try {
 // ---------- my trips drawer ----------
 function openTrip(c){ if (c === code) { closeDrawer(); return; } clearTimeout(pushT); save(); S = blank(); code = c; version = 0; aiResult = null;
   try { const s = localStorage.getItem("trip:" + c); if (s) { const o = JSON.parse(s); S = { ...blank(), ...o.state }; version = o.version || 0; } } catch (e) {}
-  history.replaceState(null, "", location.pathname + "#" + code); tab = "plan"; save(); render(false); closeDrawer(); if (API) { setSync("off"); pull(); } }
+  history.replaceState(null, "", location.pathname + "#" + code); tab = "plan"; save(); render(false); closeDrawer(); if (API) { setSync("off"); pull(); inboxItems = []; renderInbox(); inboxTick(); } }
 function newTrip(){ clearTimeout(pushT); save(); S = blank(); code = API ? newCode() : ""; version = 0; aiResult = null; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); tab = "people"; save(); render(false); closeDrawer(); $("#name").focus(); }
 function removeTrip(c){ localStorage.setItem("trips", JSON.stringify(tripIndex().filter(t => t.code !== c))); localStorage.removeItem("trip:" + c); renderDrawer(); }
 function renderDrawer(){ const idx = tripIndex(); $("#tripList").innerHTML = idx.map(t => `<div class="trip-item${t.code === code ? " cur" : ""}" data-open="${t.code}"><div class="i"><b>${esc(t.name || "Untitled trip")}</b><small>${t.from ? esc(dmyShort(t.from)) + (t.to && t.to !== t.from ? " → " + esc(dmyShort(t.to)) : "") : "no dates"} · ${t.people || 0} people · ${esc(ago(t.at))}</small></div><button class="ghost" data-rm="${t.code}" title="Remove from list">✕</button></div>`).join("") || '<p class="mut small">No trips yet.</p>'; }
@@ -585,6 +591,19 @@ async function ask(q){
 }
 $("#askLog").onclick = e => { const act = e.target.dataset.act; if (!act) return; const card = e.target.closest("[data-plan]"); const plan = card && askPlans[card.dataset.plan]; if (!plan) return;
   const done = applyPlan(plan, act); if (done || act === "cancel") { card.remove(); delete askPlans[card.dataset.plan]; if (act !== "cancel") { const h = askHist(); h.push({ role: "assistant", content: act === "append" ? "Added those stops to your plan." : "Plan updated." }); askSave(h); renderAsk(); } } };
+// ---------- email inbox (bookings the Gmail script found; nothing is added until someone taps Add) ----------
+let inboxItems = [], inboxT = null;
+async function inboxFetch(){ if (!API || !code) return; try { const r = await fetch(`${API}/t/${code}/inbox`); if (r.ok) { inboxItems = (await r.json()).items || []; renderInbox(); } } catch (e) {} }
+function inboxTick(){ clearTimeout(inboxT); if (document.hidden) return; inboxFetch(); inboxT = setTimeout(inboxTick, 90000); }
+async function inboxDismiss(ids){ inboxItems = inboxItems.filter(x => !ids.includes(x.id)); renderInbox(); try { await fetch(`${API}/t/${code}/inbox`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dismiss: ids }) }); } catch (e) {} }
+function renderInbox(){ const el = $("#bkInbox"); if (!el) return; el.hidden = !inboxItems.length; if (!inboxItems.length) return;
+  el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:center"><b class="small">📥 Found in email (${inboxItems.length})</b><button class="ghost small" data-inall="1">Add all</button></div>` + inboxItems.map(x => `<div class="inbx" data-inid="${esc(x.id)}">${bkHtml(x, -1, false)}<small class="src">from ${esc(x.mail && x.mail.subject || "email")}${x.mail && x.mail.by ? ` · ${esc(x.mail.by)}'s Gmail` : ""}</small><div class="acts"><button class="p small" data-inadd="${esc(x.id)}">Add</button><button class="ghost small" data-inign="${esc(x.id)}">Ignore</button></div></div>`).join(""); }
+function inboxAdd(ids){ const take = inboxItems.filter(x => ids.includes(x.id)); if (!take.length) return; S.bookings = [...(S.bookings || []), ...take.map(({ id, mail, at, ...b }) => ({ ...b, by: mail && mail.by || me || "" }))];
+  if (!S.from) { const st = take.map(b => (b.start || "").slice(0, 10)).filter(Boolean).sort(); if (st[0]) { S.from = st[0]; const ends = take.map(b => (b.end || b.start || "").slice(0, 10)).filter(Boolean).sort(); S.to = ends[ends.length - 1] || st[0]; } }
+  logIt(`added ${take.length} booking${take.length > 1 ? "s" : ""} from email`); inboxDismiss(ids); toast(take.length > 1 ? `${take.length} bookings added` : "Booking added"); render(); }
+$("#bkInbox").onclick = e => { const d = e.target.dataset; if (d.inadd) inboxAdd([d.inadd]); else if (d.inign) inboxDismiss([d.inign]); else if (d.inall) inboxAdd(inboxItems.map(x => x.id)); };
+$("#bkCopyScript").onclick = async e => { e.preventDefault(); if (!code) return toast("Open a synced trip first"); try { const src = await (await fetch(`${API}/gmail-script?code=${encodeURIComponent(code)}&name=${encodeURIComponent(me || "")}`)).text(); await navigator.clipboard.writeText(src); toast("Script copied — paste it in Apps Script"); } catch (err) { toast("Couldn't copy — open the script link in the server README"); } };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) inboxTick(); });
 // ---------- where's everyone (live pins, shared through the sync server; never stored in the trip itself) ----------
 let whereOpen = false, whereLoc = { people: {}, meet: null }, whereWatch = null, whereLastPush = 0, whereT = null, whereMap = null, whereLayer = null, whereLib = null, mySpot = null;
 const dist = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dl = r(b.lat - a.lat), dn = r(b.lon - a.lon), h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
@@ -597,7 +616,7 @@ function whereTick(){ clearTimeout(whereT); if (!whereOpen) return; whereFetch()
 function shareStart(){ if (!me || !S.people.includes(me)) return toast("Tap your name above first"); if (!navigator.geolocation) return toast("No GPS on this device");
   $("#whereStatus").textContent = "locating…";
   whereWatch = navigator.geolocation.watchPosition(pos => { mySpot = { lat: +pos.coords.latitude.toFixed(5), lon: +pos.coords.longitude.toFixed(5), acc: Math.round(pos.coords.accuracy || 0) }; $("#whereStatus").textContent = "sharing live";
-      const prev = whereLoc.people[me], moved = !prev || dist(prev, mySpot) > 25; if (moved || Date.now() - whereLastPush > 60000) { whereLastPush = Date.now(); wherePut(mySpot); } else renderWhere(); },
+      if (Date.now() - placeAt > 30 * 60000) applyPlace(mySpot.lat, mySpot.lon); const prev = whereLoc.people[me], moved = !prev || dist(prev, mySpot) > 25; if (moved || Date.now() - whereLastPush > 60000) { whereLastPush = Date.now(); wherePut(mySpot); } else renderWhere(); },
     err => { shareStop(false); $("#whereStatus").textContent = err.code === 1 ? "location blocked — allow it in browser settings" : "GPS unavailable, try outdoors"; }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
   $("#whereShare").textContent = "Stop sharing"; $("#whereShare").classList.remove("p"); }
 function shareStop(tell = true){ if (whereWatch != null) navigator.geolocation.clearWatch(whereWatch); whereWatch = null; $("#whereShare").textContent = "Share my spot"; $("#whereShare").classList.add("p"); $("#whereStatus").textContent = ""; if (tell && me) wherePut({ stop: 1 }); }
@@ -623,15 +642,25 @@ $("#whereMeet").onclick = () => { if (!me || !S.people.includes(me)) return toas
 $("#whereMeetClear").onclick = () => wherePut({ meet: null });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && whereOpen) whereTick(); });
 // ---------- near me (GPS → reverse geocode → maps links, currency, AI) ----------
-let here = null;
+let here = null, placeAt = 0;
+// GPS → country → trip currency AND entry currency, so abroad you type local prices by default (undo in the toast)
+async function applyPlace(lat, lon, quiet){ here = here || { lat, lon, city: "", country: "", cc: "" }; here.lat = lat; here.lon = lon; placeAt = Date.now();
+  try { const g = await (await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`)).json(); here.city = g.city || g.locality || g.principalSubdivision || ""; here.country = g.countryName || ""; here.cc = g.countryCode || ""; } catch (e) { return; }
+  const want = here.cc === "MY" ? "" : (CUR[here.cc] || ""); if (!here.cc || want === (S.cur || "")) { if (want && entryCur !== want && rate()) { entryCur = want; renderCur(); } return; }
+  const before = { cur: S.cur, entry: entryCur }; S.cur = want; changed(); await loadFx(); entryCur = want && rate() ? want : "RM"; renderCur(); render(false);
+  toast(want ? `You're in ${here.country} — prices now in ${want}` : "Back in Malaysia — RM only", () => { S.cur = before.cur; entryCur = before.entry; changed(); renderCur(); render(false); }); }
+// on open during the trip: if location is already allowed, check the country once a day without asking
+setTimeout(async () => { try { if (!navigator.permissions || !navigator.geolocation) return; const p = await navigator.permissions.query({ name: "geolocation" }); if (p.state !== "granted") return;
+  const todayISO = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); if (!S.from || todayISO < S.from || todayISO > (S.to || S.from)) return;
+  if (localStorage.getItem("placeChk") === todayISO) return; localStorage.setItem("placeChk", todayISO);
+  navigator.geolocation.getCurrentPosition(pos => applyPlace(+pos.coords.latitude.toFixed(5), +pos.coords.longitude.toFixed(5)), () => {}, { maximumAge: 600000, timeout: 10000 }); } catch (e) {} }, 2000);
 const mapsNear = (what, la, lo) => `https://www.google.com/maps/search/${encodeURIComponent(what)}/@${la},${lo},16z`;
 function renderNear(){ if (!here) return; const { lat, lon, city, country, cc } = here; const nowS = new Date().toLocaleTimeString("en-MY", { hour: "2-digit", minute: "2-digit" });
   const chips = [["🍜 Food", "restaurants"], ["☕ Cafe", "cafe"], ["🚻 Toilet", "public toilet"], ["🏪 Convenience", "convenience store"], ["🏧 ATM", "atm"], ["🚇 Station", "train station"], ["💊 Pharmacy", "pharmacy"], ["🛒 Supermarket", "supermarket"]];
   $("#nearBody").innerHTML = `<div style="color:var(--txt)"><b>${esc([city, country].filter(Boolean).join(", ") || "Unknown place")}</b> · ${nowS}${S.cur && rate() ? ` · RM 1 ≈ ${esc(localIn(rate(), S.cur))}` : ""}</div><div class="chips" style="margin-top:6px">${chips.map(([t, q]) => `<a class="chip" target="_blank" rel="noopener" href="${mapsNear(q, lat, lon)}">${t}</a>`).join("")}</div><div class="row" style="margin-top:8px"><button class="p small" id="nearAi">✨ What should I do nearby?</button><a class="ghost small" style="text-decoration:none;padding:6px 10px" target="_blank" rel="noopener" href="https://www.google.com/maps/@${lat},${lon},17z">Open map</a></div>`; }
 async function findMe(){ if (!navigator.geolocation) return toast("No GPS on this device"); $("#nearGo").disabled = true; $("#nearBody").textContent = "Locating…";
   navigator.geolocation.getCurrentPosition(async pos => { const lat = +pos.coords.latitude.toFixed(5), lon = +pos.coords.longitude.toFixed(5); here = { lat, lon, city: "", country: "", cc: "" };
-    try { const g = await (await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`)).json(); here.city = g.city || g.locality || g.principalSubdivision || ""; here.country = g.countryName || ""; here.cc = g.countryCode || ""; } catch (e) {}
-    const want = here.cc === "MY" ? "" : (CUR[here.cc] || ""); if (here.cc && want !== (S.cur || "")) { S.cur = want; entryCur = "RM"; changed(); toast(want ? `Local currency set to ${want}` : "Back in Malaysia — RM only"); }
+    await applyPlace(lat, lon);
     $("#nearGo").disabled = false; $("#nearGo").textContent = "Refresh"; renderNear(); await loadFx(); renderNear(); render(false);
   }, err => { $("#nearGo").disabled = false; $("#nearBody").textContent = err.code === 1 ? "Location blocked. Allow location for this site in your browser settings, then try again." : "Couldn't get your location. Try again outdoors or with Wi-Fi on."; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); }
 $("#nearGo").onclick = findMe;
@@ -645,7 +674,7 @@ $("#menu").onclick = openDrawer; $("#reset").onclick = openDrawer; $("#drawerDim
 $("#tripList").onclick = e => { const rm = e.target.dataset.rm; if (rm) { if (confirm("Remove this trip from your list?")) removeTrip(rm); return; } const o = e.target.closest("[data-open]"); if (o) openTrip(o.dataset.open); };
 $("#oldReset").onclick = () => { if (confirm("Start a new trip? The current one stays open for anyone who has its link.")) { S = blank(); code = API ? newCode() : ""; version = 0; history.replaceState(null, "", location.pathname + (code ? "#" + code : "")); render(); } };
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
-load(); render(false); if (API && code) { pull(); schedulePull(); addEventListener("visibilitychange", () => { if (!document.hidden) { pollMs = 10000; pull(); schedulePull(); } }); }
+load(); render(false); if (API && code) { pull(); schedulePull(); inboxTick(); addEventListener("visibilitychange", () => { if (!document.hidden) { pollMs = 10000; pull(); schedulePull(); } }); }
 })();
 </script>
 </body>
