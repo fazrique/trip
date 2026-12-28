@@ -82,6 +82,11 @@
   .bk{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:flex-start}.bk:first-of-type{border:0}.bk .ic{font-size:20px;flex:none;width:28px;text-align:center;padding-top:1px}.bk .b{flex:1;min-width:0}.bk .b b{display:block}.bk .b span{display:block;color:var(--mut);font-size:12.5px}.bk .b span.ref{display:inline-block;margin-top:3px;font-size:11.5px;font-weight:700;letter-spacing:.04em;border:1px dashed var(--line2);border-radius:6px;padding:1px 6px;cursor:pointer;color:var(--txt)}.bk .soon{color:var(--acc);font-weight:700}
   .stop.bkline .t{color:var(--mut)}.stop.bkline .b b{color:var(--mut);font-weight:600}
   #bkForm{display:none;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}#bkForm.open{display:block}#bkPrev .bk{padding:6px 0}
+  .prog{margin-top:8px;font-size:12.5px;font-weight:600;background:rgba(0,0,0,.16);border-radius:10px;padding:6px 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}.prog span+span::before{content:"·";margin-right:6px;opacity:.7}.prog:empty{display:none}
+  .next{display:flex;align-items:center;gap:8px;background:var(--accA);border:1px solid rgba(255,122,89,.3);border-radius:12px;padding:8px 10px;margin:0 0 8px;font-size:13.5px}.next b{color:var(--acc)}.next .in{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}
+  .card.day.past{opacity:.75;padding:10px 14px}.card.day.past h3{margin:0;cursor:pointer}.card.day.past h3 span::after{content:" ▸";opacity:.6}.card.day.past.open{opacity:1;padding:14px}.card.day.past.open h3{margin-bottom:8px}.card.day.past.open h3 span::after{content:" ▾"}
+  .stop,.exp,.pack label{touch-action:pan-y;position:relative;will-change:transform}.sw-l{background:linear-gradient(90deg,transparent,rgba(251,113,133,.18))}.sw-r{background:linear-gradient(90deg,rgba(52,211,153,.18),transparent)}
+  .swhint{position:absolute;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;pointer-events:none;opacity:0}.swhint.l{right:-70px;color:var(--bad)}.swhint.r{left:-70px;color:var(--ok)}
   .addstop{margin-top:8px;width:100%;border:1px dashed var(--line2);background:transparent;color:var(--mut);padding:9px;border-radius:12px;font-weight:600}.addstop:hover{border-color:var(--acc);color:var(--acc)}
   .inline{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.inline .row+.row{margin-top:8px}
   #rcpStatus{font-size:12.5px}
@@ -93,7 +98,7 @@
 <body>
 <header>
   <div class="hero"><div class="top"><button class="menu" id="menu" title="My trips">☰</button><h1><input id="name" placeholder="Name your trip…" autocomplete="off"></h1></div>
-  <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span id="sync" class="small"></span></div></div>
+  <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span id="sync" class="small"></span></div><div class="prog" id="prog"></div></div>
 </header>
 <nav class="tabbar"><div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button><button data-t="ask">Ask</button></div></nav>
 <main>
@@ -194,7 +199,7 @@ const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync ser
 const blank = () => ({ name: "", from: "", to: "", cur: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [], log: [], bookings: [] });
 let S = blank(), tab = "plan";
 let code = "", version = 0, syncState = "off", pushT = null;
-let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null, inlineDay = null;
+let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null, inlineDay = null, openPast = new Set();
 const logIt = what => { S.log = [...(S.log || []), { t: Date.now(), who: me || "Someone", what }].slice(-40); };   // syncState: off | saving | synced | offline | conflict
 
 // ---------- storage: localStorage for me, the sync server for the group ----------
@@ -267,6 +272,12 @@ function render(local = true){
   let dtxt = S.from ? `${days.length} day${days.length > 1 ? "s" : ""}` : "";
   if (S.from) { const dl = Math.round((new Date(S.from) - new Date(todayISO)) / 86400000); if (dl > 0) dtxt += ` · in ${dl} day${dl > 1 ? "s" : ""}`; else if (days.includes(todayISO)) dtxt += ` · day ${days.indexOf(todayISO) + 1} of ${days.length}`; else if (dl < 0 && todayISO > (S.to || S.from)) dtxt += " · done"; }
   $("#days").textContent = dtxt;
+  { const spent = S.expenses.reduce((a, e) => a + e.amount, 0), nowHM = new Date().toTimeString().slice(0, 5), onTrip = days.includes(todayISO), dl = S.from ? Math.round((new Date(S.from) - new Date(todayISO)) / 86400000) : null;
+    const left = onTrip ? S.stops.filter(x => x.day === todayISO && (x.time || "99") >= nowHM).length : 0, bk = (S.bookings || []).length, bud = (S.budget || []).reduce((a, x) => a + x.amount, 0) * Math.max(1, S.people.length);
+    const parts = onTrip ? [`Day ${days.indexOf(todayISO) + 1} of ${days.length}`, `${rm(spent)} spent`, left ? `${left} stop${left > 1 ? "s" : ""} left today` : (S.stops.some(x => x.day === todayISO) ? "today done ✓" : "nothing planned today")]
+      : dl > 0 ? [`${dl} day${dl > 1 ? "s" : ""} to go`, `${S.stops.length} stop${S.stops.length !== 1 ? "s" : ""} planned`, bk ? `${bk} booking${bk > 1 ? "s" : ""}` : (bud ? `budget ≈ ${rm(bud)}` : "")].filter(Boolean)
+      : (S.from && todayISO > (S.to || S.from)) ? [`Trip done`, `${rm(spent)} total`, S.people.length ? `${rm(spent / S.people.length)} each` : ""].filter(Boolean) : [];
+    $("#prog").innerHTML = parts.map(p => `<span>${esc(p)}</span>`).join(""); }
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   for (const t of ["people", "plan", "money", "pack", "ask"]) $("#tab-" + t).hidden = t !== tab;
   if (tab === "ask") renderAsk();
@@ -279,11 +290,18 @@ function render(local = true){
   renderBookings(todayISO);
   const draft = { time: $("#iTime") ? $("#iTime").value : "", name: $("#iName") ? $("#iName").value : "", note: $("#iNote") ? $("#iNote").value : "", focusId: document.activeElement && /^i(Time|Name|Note)$/.test(document.activeElement.id) ? document.activeElement.id : "" };
   if (inlineDay && !days.includes(inlineDay)) inlineDay = null;
-  $("#plan").innerHTML = days.map(d => { const st = S.stops.map((s, i) => ({ ...s, i })).filter(s => s.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+  const onTrip = days.includes(todayISO), order = onTrip ? [...days.filter(d => d >= todayISO), ...days.filter(d => d < todayISO).reverse()] : days, nowHM = new Date().toTimeString().slice(0, 5);
+  const mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  $("#plan").innerHTML = order.map(d => { const st = S.stops.map((s, i) => ({ ...s, i })).filter(s => s.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+    const isPast = onTrip && d < todayISO, pastOpen = openPast.has(d);
+    if (isPast && !pastOpen) return `<div class="card day past" data-past="${d}"><h3>${dayLabel(d)} <span>${st.length ? st.length + (st.length > 1 ? " stops" : " stop") : "nothing"}</span></h3></div>`;
+    let nextStrip = "";
+    if (d === todayISO) { const nx = st.find(x => x.time && x.time >= nowHM); const dm = nx ? mins(nx.time) - mins(nowHM) : 0;
+      nextStrip = nx ? `<div class="next">⏱ Next: <b>${esc(nx.time)} ${esc(nx.name)}</b><span class="in">${dm < 1 ? "now" : dm < 60 ? `in ${dm} min` : `in ${Math.floor(dm / 60)} h ${dm % 60 ? (dm % 60) + " min" : ""}`}</span></div>` : st.length ? `<div class="next">🎉 All done for today — enjoy the evening</div>` : ""; }
     const placeHint = (S.name || "").replace(/[^\p{L}\p{N} ,.\-]/gu, "").trim(); const isToday = d === todayISO, bks = (S.bookings || []).filter(b => b.start && b.start.slice(0, 10) === d).sort((a, b) => a.start.localeCompare(b.start)), hotel = hotelOn(d);
     const bkLines = bks.map(b => `<div class="stop bkline"><span class="t">${esc(b.start.length > 10 ? b.start.slice(11, 16) : "—")}</span><div class="b"><b>${BK[b.type] || "📎"} ${esc(b.title)}</b>${b.ref ? `<span>Ref ${esc(b.ref)}</span>` : ""}</div></div>`).join("");
     let prev = hotel ? (hotel.address || hotel.title) : "";
-    return `<div class="card day${isToday ? " today" : ""}"><h3>${dayLabel(d)}${isToday ? '<span class="tdy">Today</span>' : ""} <span>${st.length ? st.length + " stops" : ""}</span></h3>` + bkLines + (st.map(s => { const v = s.votes || [], mine = me && v.includes(me); const dest = s.name + " " + placeHint, from = prev; prev = dest;
+    return `<div class="card day${isToday ? " today" : ""}${isPast ? " past open" : ""}"${isPast ? ` data-past="${d}"` : ""}><h3>${dayLabel(d)}${isToday ? '<span class="tdy">Today</span>' : ""} <span>${st.length ? st.length + (st.length > 1 ? " stops" : " stop") : ""}</span></h3>` + nextStrip + bkLines + (st.map(s => { const v = s.votes || [], mine = me && v.includes(me); const dest = s.name + " " + placeHint, from = prev; prev = dest;
       const route = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=transit${from ? "&origin=" + encodeURIComponent(from) : ""}`;
       return `<div class="stop${editStop === s.i ? " editing" : ""}"><span class="t">${esc(s.time || "—")}</span><div class="b"><b data-sedit="${s.i}" title="Tap to edit">${esc(s.name)}</b>${s.by ? `<span class="by">${esc(s.by)}</span>` : ""}${s.note ? `<span>${esc(s.note)}</span>` : ""}</div><div class="acts"><button class="ghost v${mine ? " on" : ""}" data-vote="${s.i}" title="${esc(v.join(", "))}">👍${v.length ? " " + v.length : ""}</button><a class="ghost" style="padding:4px 6px;text-decoration:none" target="_blank" rel="noopener" href="${route}" title="${from ? "Transit from " + esc(from.replace(" " + placeHint, "")) : "Transit from where you are"}">🚇</a><a class="ghost" style="padding:4px 6px;text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dest)}" title="Open in Maps">📍</a><button class="ghost" data-sdel="${s.i}">✕</button></div></div>`; }).join("") || (bkLines ? "" : '<p class="mut small" style="margin:0">Nothing planned.</p>')) + (st.length > 1 ? `<p class="mut small" style="margin:8px 0 0">🚇 opens transit directions from the previous stop${hotel ? " (first stop: from " + esc(hotel.title) + ")" : ""}.</p>` : "")
       + (inlineDay === d ? `<div class="inline" data-inline="${d}"><div class="row"><input id="iTime" type="time" style="width:110px" value="${esc(draft.time)}"><input id="iName" placeholder="Place or activity" style="flex:1" value="${esc(draft.name)}"></div><div class="row"><input id="iNote" placeholder="Note (optional)" style="flex:1" value="${esc(draft.note)}"><button class="p" data-iadd="${d}">Add</button><button class="ghost" data-icancel="1">✕</button></div></div>` : `<button class="addstop" data-addday="${d}">+ Add a stop to ${esc(dayLabel(d))}</button>`) + `</div>`; }).join("");
@@ -326,6 +344,23 @@ const addStop = () => { const n = $("#sName").value.trim(); if (!n) return; cons
 const startEditStop = i => { const s = S.stops[i]; if (!s) return; editStop = i; $("#sDay").value = s.day; $("#sTime").value = s.time || ""; $("#sName").value = s.name; $("#sNote").value = s.note || ""; $("#sAdd").textContent = "Save"; $("#sCancel").hidden = false; render(false); $("#stopForm").scrollIntoView({ behavior: "smooth", block: "start" }); $("#sName").focus(); };
 $("#sCancel").onclick = () => { editStop = null; $("#sAdd").textContent = "Add"; $("#sCancel").hidden = true; $("#sName").value = ""; $("#sNote").value = ""; render(false); };
 $("#sAdd").onclick = addStop; $("#sName").onkeydown = e => { if (e.key === "Enter") addStop(); }; $("#sNote").onkeydown = e => { if (e.key === "Enter") addStop(); };
+// ---------- swipe: left = remove, right = tick (pack) / vote (stop) ----------
+let swiped = 0;
+(() => { let row = null, x0 = 0, y0 = 0, dx = 0, axis = null;
+  const rowOf = t => t.closest && !t.closest("input,button,a,select,textarea,.inline") ? t.closest("#plan .stop:not(.bkline), #expenses .exp, #pack label") : null;
+  const hint = (r, side, text) => { let h = r.querySelector(".swhint." + side); if (!h) { h = document.createElement("span"); h.className = "swhint " + side; h.textContent = text; r.appendChild(h); } return h; };
+  addEventListener("pointerdown", e => { const r = rowOf(e.target); if (!r || e.button) return; row = r; x0 = e.clientX; y0 = e.clientY; dx = 0; axis = null; }, { passive: true });
+  addEventListener("pointermove", e => { if (!row) return; const mx = e.clientX - x0, my = e.clientY - y0; if (!axis) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; axis = Math.abs(mx) > Math.abs(my) * 1.3 ? "x" : "y"; if (axis === "x") { row.style.transition = "none"; try { row.setPointerCapture(e.pointerId); } catch (x) {} } }
+    if (axis !== "x") return; dx = Math.max(-140, Math.min(140, mx)); const canR = row.matches("#pack label, #plan .stop"); if (dx > 0 && !canR) dx = 0;
+    row.style.transform = `translateX(${dx}px)`; row.classList.toggle("sw-l", dx < -20); row.classList.toggle("sw-r", dx > 20);
+    const hl = hint(row, "l", "remove"), hr = hint(row, "r", row.matches("#pack label") ? "✓ packed" : "👍 vote"); hl.style.opacity = dx < -40 ? 1 : 0; hr.style.opacity = dx > 40 ? 1 : 0; });
+  const end = e => { if (!row) return; const r = row, d = dx; row = null; r.style.transition = "transform .18s"; r.style.transform = ""; r.classList.remove("sw-l", "sw-r"); r.querySelectorAll(".swhint").forEach(h => h.style.opacity = 0); if (axis !== "x") return;
+    if (d < -90) { const b = r.querySelector("[data-sdel],[data-edel],[data-kdel]"); if (b) { if (navigator.vibrate) navigator.vibrate(12); setTimeout(() => b.click(), 120); } }
+    else if (d > 90) { if (r.matches("#pack label")) { const c = r.querySelector("input[type=checkbox]"); if (c) { c.checked = !c.checked; c.dispatchEvent(new Event("change", { bubbles: true })); if (navigator.vibrate) navigator.vibrate(12); } } else { const v = r.querySelector("[data-vote]"); if (v) v.click(); } }
+    swiped = Date.now(); };
+  addEventListener("pointerup", end); addEventListener("pointercancel", end);
+  addEventListener("click", e => { if (Date.now() - swiped < 300 && !e.target.closest("[data-sdel],[data-edel],[data-kdel],[data-vote]")) { e.stopPropagation(); e.preventDefault(); } }, true);   // swallow the click after a swipe
+})();
 // ---------- bookings ----------
 const BK = { flight: "✈️", hotel: "🏨", train: "🚄", bus: "🚌", ferry: "⛴️", car: "🚗", activity: "🎟️", other: "📎" };
 const hotelOn = d => (S.bookings || []).find(b => b.type === "hotel" && b.start && b.start.slice(0, 10) <= d && (b.end ? b.end.slice(0, 10) > d : true)) || (S.bookings || []).find(b => b.type === "hotel");
@@ -399,6 +434,7 @@ $("#plan").onkeydown = e => { if (e.key === "Enter" && /^i(Name|Note)$/.test(e.t
 $("#plan").onclick = e => {
   const d = e.target.dataset;
   if (d.addday) { inlineDay = d.addday; render(false); return; }
+  const ph = e.target.closest(".card.day.past h3"); if (ph) { const k = ph.parentElement.dataset.past; openPast.has(k) ? openPast.delete(k) : openPast.add(k); render(false); return; }
   if (d.iadd) { addInline(d.iadd); return; }
   if (d.icancel) { inlineDay = null; render(false); return; }
   if (d.sdel != null) { const before = snap(), nm = S.stops[+d.sdel].name; S.stops.splice(+d.sdel, 1); if (editStop === +d.sdel) $("#sCancel").click(); logIt(`removed ${nm}`); render(); undoTo(before, `${nm} removed`); return; }
