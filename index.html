@@ -76,6 +76,8 @@
   .toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%) translateY(8px);background:#1b1f2b;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;opacity:0;transition:.22s;pointer-events:none;display:flex;gap:12px;align-items:center;max-width:92vw;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.08)}.toast.show{opacity:1;pointer-events:auto;transform:translateX(-50%)}.toast button{background:none;border:0;color:var(--acc2);font:inherit;font-weight:800;padding:0}
   .lc{color:var(--mut);font-weight:500;font-size:12px;margin-left:4px;white-space:nowrap}.near .chips a{text-decoration:none}#curBar select{width:auto;padding:4px 8px;font-size:12px;border-radius:999px}
   .sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(600px,100vw);background:var(--bg2);border:1px solid var(--line2);border-bottom:0;border-radius:24px 24px 0 0;padding:16px 14px 20px;z-index:55;display:none;flex-direction:column;gap:8px;box-shadow:0 -10px 40px rgba(0,0,0,.35)}.sheet.open{display:flex;animation:up .22s ease}@keyframes up{from{transform:translate(-50%,30px);opacity:0}to{transform:translateX(-50%);opacity:1}}.sheet::before{content:"";width:40px;height:4px;border-radius:2px;background:var(--line2);margin:0 auto 6px}.sheet button{text-align:left;padding:13px 14px;border-radius:14px}
+  .onb{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}.onb[hidden]{display:none}.onb-card{max-width:420px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:26px 22px;box-shadow:var(--sh);text-align:center}.onb-logo{font-size:44px}.onb h2{margin:6px 0 14px;font-size:24px}.onb ol{text-align:left;margin:0 0 10px;padding-left:22px;line-height:1.7;font-size:15px}.onb button.p{width:100%;margin-top:12px;padding:13px;font-size:16px}
+  #whoChips .chip{font-size:16px;padding:10px 16px}
   .log{font-size:12.5px;color:var(--mut);display:flex;flex-direction:column;gap:5px;max-height:40vh;overflow:auto}.log b{color:var(--txt);font-weight:600}
   .ai{border:1px solid rgba(255,122,89,.35)!important;background:linear-gradient(160deg,var(--accA),transparent 60%),var(--card)!important}
   textarea{resize:vertical;width:100%}
@@ -188,6 +190,12 @@
   <p class="mut small" style="margin:auto 0 0">Trips you've opened on this phone. Removing one here only hides it; anyone with its link still has it.</p>
 </div></div>
 <section id="exportView"></section>
+<div class="onb" id="onb" hidden><div class="onb-card"><div class="onb-logo">✈️</div><h2>Plan a trip together</h2>
+  <ol><li><b>Name the trip</b> and pick the dates</li><li><b>Add the people</b> going (tap your own name)</li><li><b>Share the link</b> — everyone edits the same plan, money and pack list</li></ol>
+  <p class="mut small">Add stops, split every expense, snap receipts, see where everyone is. Works offline, installs like an app.</p>
+  <button class="p" id="onbGo">Start a trip</button></div></div>
+<div class="sheet" id="whoSheet"><b style="font-size:17px">👋 Who are you?</b><p class="mut small" style="margin:0 0 4px">So this phone knows which expenses and votes are yours.</p><div class="chips" id="whoChips"></div>
+  <div class="row" style="margin-top:6px"><input id="whoNew" placeholder="Someone else — your name" style="flex:1"><button class="p" id="whoAdd">Join</button></div><button class="ghost small" id="whoLater" style="align-self:center">Later</button></div>
 <button id="oldReset" hidden></button><div class="sheet" id="sheet"><button class="p" id="waShare">💬 Send summary to WhatsApp</button><button id="copy">📋 Copy summary</button><button id="share">🔗 Copy trip link</button><button class="ghost" id="sheetClose">Close</button></div>
 <div class="bar"><button class="p" id="shareBtn">Share</button><button id="export">Export</button><button class="ghost" id="reset">My trips</button></div>
 <div class="toast" id="toast"></div>
@@ -298,6 +306,7 @@ function render(local = true){
       : (S.from && todayISO > (S.to || S.from)) ? [`Trip done`, `${rm(spent)} total`, S.people.length ? `${rm(spent / S.people.length)} each` : ""].filter(Boolean) : [];
     $("#prog").innerHTML = parts.map(p => `<span>${esc(p)}</span>`).join(""); }
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+  onboard();
   for (const t of ["people", "plan", "money", "pack", "ask"]) $("#tab-" + t).hidden = t !== tab;
   if (tab === "ask") renderAsk();
   aiLog();
@@ -591,6 +600,20 @@ async function ask(q){
 }
 $("#askLog").onclick = e => { const act = e.target.dataset.act; if (!act) return; const card = e.target.closest("[data-plan]"); const plan = card && askPlans[card.dataset.plan]; if (!plan) return;
   const done = applyPlan(plan, act); if (done || act === "cancel") { card.remove(); delete askPlans[card.dataset.plan]; if (act !== "cancel") { const h = askHist(); h.push({ role: "assistant", content: act === "append" ? "Added those stops to your plan." : "Plan updated." }); askSave(h); renderAsk(); } } };
+// ---------- onboarding: welcome on a blank first open; "who are you?" when a friend opens a shared link ----------
+let whoAsked = false;
+function onboard(){
+  const fresh = !S.name && !S.people.length && !S.stops.length && !S.expenses.length && !tripIndex().length && !localStorage.getItem("onb");
+  $("#onb").hidden = !fresh;
+  if (code && S.people.length && (!me || !S.people.includes(me)) && !whoAsked && !fresh) { whoAsked = true;
+    $("#whoChips").innerHTML = S.people.map(p => `<span class="chip" data-who="${esc(p)}">I'm ${esc(p)}</span>`).join(""); $("#whoSheet").classList.add("open"); }
+}
+const pickMe = n => { me = n; localStorage.setItem("me", me); $("#whoSheet").classList.remove("open"); toast(`You're ${me} on this phone`); render(false); };
+$("#onbGo").onclick = () => { localStorage.setItem("onb", "1"); $("#onb").hidden = true; tab = "people"; render(false); $("#name").focus(); };
+$("#whoChips").onclick = e => { const w = e.target.closest("[data-who]"); if (w) pickMe(w.dataset.who); };
+$("#whoAdd").onclick = () => { const n = $("#whoNew").value.trim(); if (!n) return $("#whoNew").focus(); if (!S.people.includes(n)) { S.people.push(n); logIt(`${n} joined`); changed(); } pickMe(n); };
+$("#whoNew").onkeydown = e => { if (e.key === "Enter") $("#whoAdd").click(); };
+$("#whoLater").onclick = () => $("#whoSheet").classList.remove("open");
 // ---------- email inbox (bookings the Gmail script found; nothing is added until someone taps Add) ----------
 let inboxItems = [], inboxT = null;
 async function inboxFetch(){ if (!API || !code) return; try { const r = await fetch(`${API}/t/${code}/inbox`); if (r.ok) { inboxItems = (await r.json()).items || []; renderInbox(); } } catch (e) {} }
