@@ -62,7 +62,7 @@ async function open(page, s, { me = "Zac", people = ["Zac", "Aina"] } = {}) {
 
 test("tabs render and people can be added", async ({ page }) => {
   const s = fakeServer(); await open(page, s);
-  for (const t of ["plan", "money", "pack", "ask", "people"]) { await page.click(`[data-t=${t}]`); await expect(page.locator(`#tab-${t}`)).toBeVisible(); }
+  for (const t of ["plan", "money", "pack", "tools", "ask", "people"]) { await page.click(`[data-t=${t}]`); await expect(page.locator(`#tab-${t}`)).toBeVisible(); }
   await expect(page.locator("#people .chip")).toHaveCount(2);
   await expect(page.locator("#meHint")).toContainText("You're Zac");
 });
@@ -159,7 +159,7 @@ test("bookings: email inbox tray → Add sets dates, Ignore dismisses", async ({
 
 test("currency: GPS abroad switches trip + entry currency, undo works", async ({ page }) => {
   const s = fakeServer(); await open(page, s);
-  await page.click("[data-t=ask]"); await page.click("#nearGo");
+  await page.click("[data-t=tools]"); await page.click("#nearGo");
   await expect(page.locator("#toast")).toContainText("prices now in JPY");
   await expect(page.locator("#curSel")).toHaveValue("JPY");
   await page.click("#undoBtn");
@@ -203,7 +203,7 @@ test("onboarding: a friend opening a shared link is asked who they are", async (
 
 test("fun money: typed steps → treat budget → logs an expense", async ({ page }) => {
   const s = fakeServer(); await open(page, s);
-  await page.click("[data-t=money]");
+  await page.click("[data-t=tools]");
   await expect(page.locator("#walkBody")).toContainText("0 km");
   await page.fill("#walkSteps", "11200"); await page.click("#walkSet");
   await expect(page.locator("#walkBody")).toContainText("8.4 km");
@@ -224,20 +224,37 @@ test("fun money: walk distance accumulates from location pings while sharing", a
   await page.waitForTimeout(1500);
   await context.setGeolocation({ latitude: 35.6645, longitude: 139.7005 });                      // another ~280 m
   await page.waitForTimeout(1500);
-  await page.click("[data-t=money]");
+  await page.click("[data-t=tools]");
   await expect(page.locator("#walkBody")).toContainText(/0\.[4-7] km/);
 });
 
 test("haggle: fixed-price country vs bargaining country", async ({ page }) => {
   const s = fakeServer(); await open(page, s);
-  await page.click("[data-t=money]");
-  await page.selectOption("#curSel", "JPY");
+  await page.click("[data-t=money]"); await page.selectOption("#curSel", "JPY");
+  await page.click("[data-t=tools]");
   await page.fill("#hagPrice", "3000"); await page.fill("#hagItem", "yukata"); await page.click("#hagGo");
   await expect(page.locator("#hagOut")).toContainText("Fixed prices");
-  await page.selectOption("#curSel", "THB");
+  await page.click("[data-t=money]"); await page.selectOption("#curSel", "THB"); await page.click("[data-t=tools]");
   await page.fill("#hagPrice", "1000"); await page.click("#hagGo");
   await expect(page.locator("#hagOut")).toContainText("Haggling is normal");
   await expect(page.locator("#hagOut")).toContainText("฿500");                                     // open at 50%
   await expect(page.locator("#hagOut")).toContainText("฿700");                                     // aim for 70%
   await expect(page.locator("#hagAi")).toBeVisible();
+});
+
+test("phrasebook: picks language from currency, shows big, switches language", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=money]"); await page.selectOption("#curSel", "JPY");
+  await page.click("[data-t=tools]");
+  await expect(page.locator("#phrLangs .chip.on")).toContainText("Japanese");
+  await expect(page.locator("#phrList")).toContainText("ありがとうございます");
+  await page.locator("#phrList .ph", { hasText: "Is this halal?" }).click();
+  await expect(page.locator("#big")).toBeVisible();
+  await expect(page.locator("#bigNat")).toHaveText("これはハラルですか？");
+  await expect(page.locator("#bigRom")).toContainText("hararu");
+  await page.locator("#big .en").click();
+  await expect(page.locator("#big")).toBeHidden();
+  await page.locator("#phrLangs .chip", { hasText: "Thai" }).click();
+  await expect(page.locator("#phrList")).toContainText("ขอบคุณ");
+  await expect(page.locator("#flag")).toHaveText("🇯🇵");
 });
