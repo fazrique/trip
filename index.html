@@ -82,6 +82,9 @@
   .bk{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:flex-start}.bk:first-of-type{border:0}.bk .ic{font-size:20px;flex:none;width:28px;text-align:center;padding-top:1px}.bk .b{flex:1;min-width:0}.bk .b b{display:block}.bk .b span{display:block;color:var(--mut);font-size:12.5px}.bk .b span.ref{display:inline-block;margin-top:3px;font-size:11.5px;font-weight:700;letter-spacing:.04em;border:1px dashed var(--line2);border-radius:6px;padding:1px 6px;cursor:pointer;color:var(--txt)}.bk .soon{color:var(--acc);font-weight:700}
   .stop.bkline .t{color:var(--mut)}.stop.bkline .b b{color:var(--mut);font-weight:600}
   #bkForm{display:none;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}#bkForm.open{display:block}#bkPrev .bk{padding:6px 0}
+  .addstop{margin-top:8px;width:100%;border:1px dashed var(--line2);background:transparent;color:var(--mut);padding:9px;border-radius:12px;font-weight:600}.addstop:hover{border-color:var(--acc);color:var(--acc)}
+  .inline{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.inline .row+.row{margin-top:8px}
+  #rcpStatus{font-size:12.5px}
   .fileBtn{position:relative;overflow:hidden}.fileBtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
   .mut{color:var(--mut)}.small{font-size:13px}.big{font-size:22px;font-weight:800}
   a{color:var(--acc)}
@@ -129,7 +132,8 @@
   <section id="tab-money" hidden>
     <div id="budgetWrap" hidden><h2 style="margin-top:0">Budget estimate <span class="mut small" style="font-weight:normal">(from AI plan)</span></h2><div class="card" id="budget"></div></div>
     <div class="row small mut" id="curBar" style="margin:0 0 8px;align-items:center;gap:6px"><span id="curTxt"></span><select id="curSel"></select></div>
-    <div class="card" id="expForm"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"><button class="ghost" id="eCur" title="Enter in local currency" hidden>RM</button></div>
+    <div class="card" id="expForm"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"><button class="ghost" id="eCur" title="Enter in local currency" hidden>RM</button><button class="ghost fileBtn" title="Snap a receipt, the AI fills this in">📷<input type="file" id="rcpImg" accept="image/*" capture="environment"></button></div>
+      <div class="mut" id="rcpStatus" hidden style="margin-top:6px"></div>
       <div class="row" style="margin-top:8px"><select id="ePayer" style="flex:1"></select><button class="p" id="eAdd">Add</button><button class="ghost" id="eCancel" hidden>Cancel</button></div>
       <div class="chips" id="eWho" style="margin-top:8px"></div><p class="mut small" style="margin:6px 0 0">Who shared it. Everyone by default.</p></div>
     <h2>Expenses</h2><div class="card" id="expenses"></div>
@@ -190,7 +194,7 @@ const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync ser
 const blank = () => ({ name: "", from: "", to: "", cur: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [], log: [], bookings: [] });
 let S = blank(), tab = "plan";
 let code = "", version = 0, syncState = "off", pushT = null;
-let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null;
+let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null, inlineDay = null;
 const logIt = what => { S.log = [...(S.log || []), { t: Date.now(), who: me || "Someone", what }].slice(-40); };   // syncState: off | saving | synced | offline | conflict
 
 // ---------- storage: localStorage for me, the sync server for the group ----------
@@ -273,13 +277,17 @@ function render(local = true){
   // plan
   const cur = $("#sDay").value; $("#sDay").innerHTML = days.map(d => `<option value="${d}">${dayLabel(d)}</option>`).join(""); if (days.includes(cur)) $("#sDay").value = cur;
   renderBookings(todayISO);
+  const draft = { time: $("#iTime") ? $("#iTime").value : "", name: $("#iName") ? $("#iName").value : "", note: $("#iNote") ? $("#iNote").value : "", focusId: document.activeElement && /^i(Time|Name|Note)$/.test(document.activeElement.id) ? document.activeElement.id : "" };
+  if (inlineDay && !days.includes(inlineDay)) inlineDay = null;
   $("#plan").innerHTML = days.map(d => { const st = S.stops.map((s, i) => ({ ...s, i })).filter(s => s.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
     const placeHint = (S.name || "").replace(/[^\p{L}\p{N} ,.\-]/gu, "").trim(); const isToday = d === todayISO, bks = (S.bookings || []).filter(b => b.start && b.start.slice(0, 10) === d).sort((a, b) => a.start.localeCompare(b.start)), hotel = hotelOn(d);
     const bkLines = bks.map(b => `<div class="stop bkline"><span class="t">${esc(b.start.length > 10 ? b.start.slice(11, 16) : "—")}</span><div class="b"><b>${BK[b.type] || "📎"} ${esc(b.title)}</b>${b.ref ? `<span>Ref ${esc(b.ref)}</span>` : ""}</div></div>`).join("");
     let prev = hotel ? (hotel.address || hotel.title) : "";
     return `<div class="card day${isToday ? " today" : ""}"><h3>${dayLabel(d)}${isToday ? '<span class="tdy">Today</span>' : ""} <span>${st.length ? st.length + " stops" : ""}</span></h3>` + bkLines + (st.map(s => { const v = s.votes || [], mine = me && v.includes(me); const dest = s.name + " " + placeHint, from = prev; prev = dest;
       const route = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=transit${from ? "&origin=" + encodeURIComponent(from) : ""}`;
-      return `<div class="stop${editStop === s.i ? " editing" : ""}"><span class="t">${esc(s.time || "—")}</span><div class="b"><b data-sedit="${s.i}" title="Tap to edit">${esc(s.name)}</b>${s.by ? `<span class="by">${esc(s.by)}</span>` : ""}${s.note ? `<span>${esc(s.note)}</span>` : ""}</div><div class="acts"><button class="ghost v${mine ? " on" : ""}" data-vote="${s.i}" title="${esc(v.join(", "))}">👍${v.length ? " " + v.length : ""}</button><a class="ghost" style="padding:4px 6px;text-decoration:none" target="_blank" rel="noopener" href="${route}" title="${from ? "Transit from " + esc(from.replace(" " + placeHint, "")) : "Transit from where you are"}">🚇</a><a class="ghost" style="padding:4px 6px;text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dest)}" title="Open in Maps">📍</a><button class="ghost" data-sdel="${s.i}">✕</button></div></div>`; }).join("") || (bkLines ? "" : '<p class="mut small" style="margin:0">Nothing planned.</p>')) + (st.length > 1 ? `<p class="mut small" style="margin:8px 0 0">🚇 opens transit directions from the previous stop${hotel ? " (first stop: from " + esc(hotel.title) + ")" : ""}.</p>` : "") + `</div>`; }).join("");
+      return `<div class="stop${editStop === s.i ? " editing" : ""}"><span class="t">${esc(s.time || "—")}</span><div class="b"><b data-sedit="${s.i}" title="Tap to edit">${esc(s.name)}</b>${s.by ? `<span class="by">${esc(s.by)}</span>` : ""}${s.note ? `<span>${esc(s.note)}</span>` : ""}</div><div class="acts"><button class="ghost v${mine ? " on" : ""}" data-vote="${s.i}" title="${esc(v.join(", "))}">👍${v.length ? " " + v.length : ""}</button><a class="ghost" style="padding:4px 6px;text-decoration:none" target="_blank" rel="noopener" href="${route}" title="${from ? "Transit from " + esc(from.replace(" " + placeHint, "")) : "Transit from where you are"}">🚇</a><a class="ghost" style="padding:4px 6px;text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dest)}" title="Open in Maps">📍</a><button class="ghost" data-sdel="${s.i}">✕</button></div></div>`; }).join("") || (bkLines ? "" : '<p class="mut small" style="margin:0">Nothing planned.</p>')) + (st.length > 1 ? `<p class="mut small" style="margin:8px 0 0">🚇 opens transit directions from the previous stop${hotel ? " (first stop: from " + esc(hotel.title) + ")" : ""}.</p>` : "")
+      + (inlineDay === d ? `<div class="inline" data-inline="${d}"><div class="row"><input id="iTime" type="time" style="width:110px" value="${esc(draft.time)}"><input id="iName" placeholder="Place or activity" style="flex:1" value="${esc(draft.name)}"></div><div class="row"><input id="iNote" placeholder="Note (optional)" style="flex:1" value="${esc(draft.note)}"><button class="p" data-iadd="${d}">Add</button><button class="ghost" data-icancel="1">✕</button></div></div>` : `<button class="addstop" data-addday="${d}">+ Add a stop to ${esc(dayLabel(d))}</button>`) + `</div>`; }).join("");
+  if (inlineDay) { const f = (draft.focusId && $("#" + draft.focusId)) || $("#iName"); if (f) { f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch (e) {} } }
   // money
   const curPayer = $("#ePayer").value; $("#ePayer").innerHTML = S.people.map(p => `<option>${esc(p)}</option>`).join("") || "<option>Add people first</option>"; if ((payerTouched || editExp != null) && S.people.includes(curPayer)) $("#ePayer").value = curPayer; else if (me && S.people.includes(me)) $("#ePayer").value = me;
   const curK = $("#kWho").value; $("#kWho").innerHTML = `<option value="">Everyone</option>` + S.people.map(p => `<option>${esc(p)}</option>`).join(""); if (S.people.includes(curK)) $("#kWho").value = curK;
@@ -386,8 +394,13 @@ $("#aiGo").onclick = async () => {
 };
 $("#aiReset").onclick = () => { S.ai = []; S.budget = []; aiResult = null; $("#aiPreview").hidden = true; $("#aiStatus").textContent = ""; changed(); aiLog(); };
 $("#aiPreview").onclick = e => { const act = e.target.dataset.act; if (!act || !aiResult) return; if (applyPlan(aiResult, act) || act === "cancel") { $("#aiPreview").hidden = true; if (act === "cancel") $("#aiStatus").textContent = ""; } };
+const addInline = d => { const n = $("#iName").value.trim(); if (!n) return toast("Type the place first"); S.stops.push({ day: d, time: $("#iTime").value, name: n, note: $("#iNote").value.trim(), by: me || "", votes: [] }); logIt(`added ${n} (${dayLabel(d)})`); $("#iName").value = ""; $("#iNote").value = ""; $("#iTime").value = ""; $("#iName").focus(); render(); };
+$("#plan").onkeydown = e => { if (e.key === "Enter" && /^i(Name|Note)$/.test(e.target.id)) { const d = e.target.closest("[data-inline]").dataset.inline; addInline(d); } if (e.key === "Escape" && /^i(Time|Name|Note)$/.test(e.target.id)) { inlineDay = null; render(false); } };
 $("#plan").onclick = e => {
   const d = e.target.dataset;
+  if (d.addday) { inlineDay = d.addday; render(false); return; }
+  if (d.iadd) { addInline(d.iadd); return; }
+  if (d.icancel) { inlineDay = null; render(false); return; }
   if (d.sdel != null) { const before = snap(), nm = S.stops[+d.sdel].name; S.stops.splice(+d.sdel, 1); if (editStop === +d.sdel) $("#sCancel").click(); logIt(`removed ${nm}`); render(); undoTo(before, `${nm} removed`); return; }
   if (d.sedit != null) { startEditStop(+d.sedit); return; }
   const vb = e.target.closest("[data-vote]"); if (vb) { if (!me || !S.people.includes(me)) return toast("Tap your name in People first"); const s = S.stops[+vb.dataset.vote]; s.votes = s.votes || []; s.votes = s.votes.includes(me) ? s.votes.filter(x => x !== me) : [...s.votes, me]; render(); } };
@@ -398,8 +411,20 @@ const addExp = () => { const n = $("#eName").value.trim(), a = parseFloat(String
   const r = rate(), local = entryCur !== "RM" && r; const amt = local ? a / r : a;
   const rec = { name: n, amount: Math.round(amt * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w }; if (local) rec.orig = { cur: entryCur, amt: a };
   if (editExp != null && S.expenses[editExp]) { S.expenses[editExp] = rec; logIt(`edited expense ${n}`); editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; } else { S.expenses.push(rec); logIt(`added expense ${n} ${rm(rec.amount)} (${rec.payer} paid)`); }
-  $("#eName").value = ""; $("#ePrice").value = ""; payerTouched = false; render(); };
+  $("#eName").value = ""; $("#ePrice").value = ""; payerTouched = false; $("#rcpStatus").hidden = true; render(); };
 const startEditExp = i => { const x = S.expenses[i]; if (!x) return; editExp = i; $("#eName").value = x.name; $("#ePrice").value = x.amount; render(false); $("#ePayer").value = x.payer; const w = who(x); document.querySelectorAll("#eWho .chip").forEach(c => c.classList.toggle("on", w.includes(c.dataset.w))); $("#eAdd").textContent = "Save"; $("#eCancel").hidden = false; $("#expForm").scrollIntoView({ behavior: "smooth", block: "start" }); };
+$("#rcpImg").onchange = e => { const f = e.target.files[0]; if (!f) return; if (!API) return toast("Needs the sync server (API) to be set"); const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = async () => { const sc = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const data = c.toDataURL("image/jpeg", 0.8); URL.revokeObjectURL(url); e.target.value = "";
+    const st = $("#rcpStatus"); st.hidden = false; st.textContent = "Reading the receipt… 5–10 s";
+    try { const r = await fetch(`${API}/ai/receipt`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: data, cur: S.cur }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+      if (!j.amount) { st.textContent = j.note || "Couldn't find a total on that photo."; return; }
+      $("#eName").value = j.name || "Receipt";
+      let shown = j.amount, how = `RM ${j.amount.toFixed(2)}`;
+      if (j.currency && j.currency !== "MYR") { if (j.currency !== S.cur) { S.cur = j.currency; changed(); await loadFx(); renderCur(); } if (rate()) { entryCur = j.currency; renderCur(); how = `${localIn(j.amount, j.currency)} ≈ ${rm(j.amount / rate())}`; } else { how = `${j.amount} ${j.currency} (no rate yet, check the amount)`; } }
+      else { entryCur = "RM"; renderCur(); }
+      $("#ePrice").value = shown; st.textContent = `✓ ${j.name} · ${how}${j.note ? " · " + j.note : ""}. Check payer and who shared, then Add.`; $("#expForm").scrollIntoView({ behavior: "smooth", block: "start" }); $("#eAdd").focus();
+    } catch (x) { st.textContent = "Couldn't read it: " + String(x.message || x).slice(0, 80); } };
+  img.src = url; };
 $("#eCur").onclick = () => { entryCur = entryCur === "RM" && S.cur ? S.cur : "RM"; renderCur(); $("#ePrice").focus(); };
 $("#curSel").onchange = e => { S.cur = e.target.value; entryCur = "RM"; changed(); render(false); loadFx(); };
 $("#eCancel").onclick = () => { editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; $("#eName").value = ""; $("#ePrice").value = ""; render(false); };
