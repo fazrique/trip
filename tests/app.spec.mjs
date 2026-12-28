@@ -55,6 +55,7 @@ async function open(page, s, { me = "Zac", people = ["Zac", "Aina"] } = {}) {
   await page.goto("https://trip.test/#" + CODE);
   await page.evaluate(m => localStorage.setItem("me", m), me);
   await page.reload();
+  if (await page.locator("#onb").isVisible()) await page.click("#onbGo");                      // welcome screen on a blank first open
   await page.click("[data-t=people]");
   for (const p of people) { await page.fill("#pName", p); await page.click("#pAdd"); }
 }
@@ -173,4 +174,29 @@ test("sync: state round-trips through the server and a newer version is pulled",
   await expect(page.locator("#name")).toHaveValue("Tokyo 🇯🇵", { timeout: 15000 });
   await page.click("[data-t=plan]");
   await expect(page.locator("#plan .stop")).toContainText("Tsukiji");
+});
+
+test("onboarding: welcome on first open, then never again", async ({ page }) => {
+  const s = fakeServer(); await s.route(page);
+  await page.goto("https://trip.test/#" + CODE);
+  await expect(page.locator("#onb")).toBeVisible();
+  await expect(page.locator("#onb")).toContainText("Share the link");
+  await page.click("#onbGo");
+  await expect(page.locator("#onb")).toBeHidden();
+  await expect(page.locator("#tab-people")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#onb")).toBeHidden();
+});
+
+test("onboarding: a friend opening a shared link is asked who they are", async ({ page }) => {
+  const s = fakeServer(); s.version = 3; s.state = { name: "Tokyo", from: "", to: "", cur: "", days: 1, people: ["Zac", "Aina"], stops: [], expenses: [], pack: [], ai: null, budget: [], log: [], bookings: [] };
+  await s.route(page);
+  await page.goto("https://trip.test/#" + CODE);
+  await expect(page.locator("#whoSheet")).toHaveClass(/open/, { timeout: 10000 });
+  await expect(page.locator("#whoChips .chip")).toHaveCount(2);
+  await page.fill("#whoNew", "Auzan"); await page.click("#whoAdd");
+  await expect(page.locator("#whoSheet")).not.toHaveClass(/open/);
+  await page.click("[data-t=people]");
+  await expect(page.locator("#people .chip.me")).toContainText("Auzan (you)");
+  await expect.poll(() => s.state.people.length).toBe(3);                                      // joined → synced to the group
 });
