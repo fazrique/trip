@@ -87,6 +87,8 @@
   .card.day.past{opacity:.75;padding:10px 14px}.card.day.past h3{margin:0;cursor:pointer}.card.day.past h3 span::after{content:" ▸";opacity:.6}.card.day.past.open{opacity:1;padding:14px}.card.day.past.open h3{margin-bottom:8px}.card.day.past.open h3 span::after{content:" ▾"}
   .stop,.exp,.pack label{touch-action:pan-y;position:relative;will-change:transform}.sw-l{background:linear-gradient(90deg,transparent,rgba(251,113,133,.18))}.sw-r{background:linear-gradient(90deg,rgba(52,211,153,.18),transparent)}
   .swhint{position:absolute;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;pointer-events:none;opacity:0}.swhint.l{right:-70px;color:var(--bad)}.swhint.r{left:-70px;color:var(--ok)}
+  .sh{display:flex;align-items:center;gap:8px;margin-top:6px}.sh span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}.sh input{width:120px;text-align:right}.sh small{color:var(--mut);width:70px;text-align:right;font-variant-numeric:tabular-nums}
+  #eSplit.on{background:var(--accA);color:var(--acc)}
   .addstop{margin-top:8px;width:100%;border:1px dashed var(--line2);background:transparent;color:var(--mut);padding:9px;border-radius:12px;font-weight:600}.addstop:hover{border-color:var(--acc);color:var(--acc)}
   .inline{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.inline .row+.row{margin-top:8px}
   #rcpStatus{font-size:12.5px}
@@ -139,8 +141,9 @@
     <div class="row small mut" id="curBar" style="margin:0 0 8px;align-items:center;gap:6px"><span id="curTxt"></span><select id="curSel"></select></div>
     <div class="card" id="expForm"><div class="row"><input id="eName" placeholder="What" style="flex:2"><input id="ePrice" placeholder="RM" inputmode="decimal" style="flex:1"><button class="ghost" id="eCur" title="Enter in local currency" hidden>RM</button><button class="ghost fileBtn" title="Snap a receipt, the AI fills this in">📷<input type="file" id="rcpImg" accept="image/*" capture="environment"></button></div>
       <div class="mut" id="rcpStatus" hidden style="margin-top:6px"></div>
-      <div class="row" style="margin-top:8px"><select id="ePayer" style="flex:1"></select><button class="p" id="eAdd">Add</button><button class="ghost" id="eCancel" hidden>Cancel</button></div>
-      <div class="chips" id="eWho" style="margin-top:8px"></div><p class="mut small" style="margin:6px 0 0">Who shared it. Everyone by default.</p></div>
+      <div class="row" style="margin-top:8px"><select id="ePayer" style="flex:1"></select><button class="ghost" id="eSplit" title="Split by item / uneven amounts">⚖️</button><button class="p" id="eAdd">Add</button><button class="ghost" id="eCancel" hidden>Cancel</button></div>
+      <div class="chips" id="eWho" style="margin-top:8px"></div><p class="mut small" id="eWhoHint" style="margin:6px 0 0">Who shared it. Everyone by default.</p>
+      <div id="eShares" hidden style="margin-top:8px"></div></div>
     <h2>Expenses</h2><div class="card" id="expenses"></div>
     <h2>Balances</h2><div class="card" id="balances"></div>
     <h2>Settle up</h2><div class="card" id="settle"></div>
@@ -199,7 +202,7 @@ const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync ser
 const blank = () => ({ name: "", from: "", to: "", cur: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [], log: [], bookings: [] });
 let S = blank(), tab = "plan";
 let code = "", version = 0, syncState = "off", pushT = null;
-let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null, inlineDay = null, openPast = new Set();
+let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null, inlineDay = null, openPast = new Set(), splitOn = false;
 const logIt = what => { S.log = [...(S.log || []), { t: Date.now(), who: me || "Someone", what }].slice(-40); };   // syncState: off | saving | synced | offline | conflict
 
 // ---------- storage: localStorage for me, the sync server for the group ----------
@@ -257,7 +260,7 @@ const changed = () => { save(); clearTimeout(pushT); pushT = setTimeout(push, 40
 function dayList(){ if (!S.from) return Array.from({ length: Math.min(14, S.days || 1) }, (_, i) => "Day " + (i + 1)); const a = new Date(S.from), b = S.to ? new Date(S.to) : a; const out = []; for (let d = new Date(a), i = 1; d <= b && i <= 31; d.setDate(d.getDate() + 1), i++) out.push(d.toISOString().slice(0, 10)); return out; }
 const dayLabel = d => /^\d{4}-/.test(d) ? new Date(d).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short" }) : d;
 const who = e => e.who.length ? e.who : S.people;
-function balances(){ const b = {}; for (const p of S.people) b[p] = 0; for (const e of S.expenses) { const w = who(e); if (!w.length) continue; b[e.payer] = (b[e.payer] || 0) + e.amount; for (const p of w) b[p] = (b[p] || 0) - e.amount / w.length; } return b; }
+function balances(){ const b = {}; for (const p of S.people) b[p] = 0; for (const e of S.expenses) { if (e.shares) { b[e.payer] = (b[e.payer] || 0) + e.amount; for (const p in e.shares) b[p] = (b[p] || 0) - e.shares[p]; continue; } const w = who(e); if (!w.length) continue; b[e.payer] = (b[e.payer] || 0) + e.amount; for (const p of w) b[p] = (b[p] || 0) - e.amount / w.length; } return b; }
 function settle(){ // greedy: biggest debtor pays biggest creditor
   const b = balances(); const debt = Object.entries(b).filter(([, v]) => v < -0.005).map(([p, v]) => [p, -v]).sort((x, y) => y[1] - x[1]);
   const cred = Object.entries(b).filter(([, v]) => v > 0.005).sort((x, y) => y[1] - x[1]); const out = [];
@@ -310,13 +313,17 @@ function render(local = true){
   const curPayer = $("#ePayer").value; $("#ePayer").innerHTML = S.people.map(p => `<option>${esc(p)}</option>`).join("") || "<option>Add people first</option>"; if ((payerTouched || editExp != null) && S.people.includes(curPayer)) $("#ePayer").value = curPayer; else if (me && S.people.includes(me)) $("#ePayer").value = me;
   const curK = $("#kWho").value; $("#kWho").innerHTML = `<option value="">Everyone</option>` + S.people.map(p => `<option>${esc(p)}</option>`).join(""); if (S.people.includes(curK)) $("#kWho").value = curK;
   document.querySelectorAll(".pfilter button").forEach(b => b.classList.toggle("p", b.dataset.pf === packFilter));
-  $("#eWho").innerHTML = S.people.map(p => `<span class="chip on" data-w="${esc(p)}">${esc(p)}</span>`).join("");
+  { const prev = new Set([...document.querySelectorAll("#eWho .chip")].map(c => c.dataset.w)), onSet = new Set([...document.querySelectorAll("#eWho .chip.on")].map(c => c.dataset.w));
+    $("#eWho").innerHTML = S.people.map(p => `<span class="chip${!prev.has(p) || onSet.has(p) ? " on" : ""}" data-w="${esc(p)}">${esc(p)}</span>`).join(""); }
+  { const typed = {}; document.querySelectorAll("#eShares input").forEach(i => { typed[i.dataset.sh] = i.value; });
+    $("#eShares").innerHTML = `<p class="mut small" style="margin:0 0 2px">Amount each person owes (${esc(entryCur)}). Leave blank to share the rest equally.</p>` + S.people.map(p => `<div class="sh"><span>${esc(p)}</span><input data-sh="${esc(p)}" inputmode="decimal" placeholder="auto" value="${esc(typed[p] || "")}"><small data-shv="${esc(p)}"></small></div>`).join("");
+    $("#eShares").hidden = !splitOn; $("#eSplit").classList.toggle("on", splitOn); $("#eWhoHint").textContent = splitOn ? "Tick who shared it, then type what each one owes." : "Who shared it. Everyone by default."; updateShareHints(); }
   const bud = S.budget || [], budTot = bud.reduce((a, x) => a + x.amount, 0), n = Math.max(1, S.people.length);
   $("#budgetWrap").hidden = !bud.length;
   $("#budget").innerHTML = bud.map((x, i) => `<div class="exp"><div><b>${esc(x.name)}</b><small>${esc(x.note || "")}</small></div><span>${rmx(x.amount)}<small> /person</small></span><button class="ghost" data-bdel="${i}">✕</button></div>`).join("")
     + `<div class="exp" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><b>Per person</b><b>${rmx(budTot)}</b></div>` + (S.people.length ? `<div class="exp"><span class="mut">Group of ${S.people.length}</span><b>${rmx(budTot * n)}</b></div>` : "") + `<p class="mut small" style="margin:6px 0 0">Estimates only. Real spending goes in Expenses below.</p>`;
   const total = S.expenses.reduce((a, e) => a + e.amount, 0);
-  $("#expenses").innerHTML = (S.expenses.map((e, i) => `<div class="exp${editExp === i ? " editing" : ""}"><div class="ed" data-eedit="${i}"><b>${esc(e.name)}</b><small>${e.orig ? `${esc(localIn(e.orig.amt, e.orig.cur))} · ` : ""}${esc(e.payer)} paid · ${who(e).length === S.people.length ? "everyone" : esc(who(e).join(", "))}</small></div><div style="text-align:right">${rmx(e.amount)}<br><button class="ghost small" data-edel="${i}">remove</button></div></div>`).join("") || '<p class="mut small" style="margin:0">No expenses yet.</p>') + (S.expenses.length ? `<div class="bal" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><b>Total</b><b>${rmx(total)}</b></div><div class="bal mut small"><span>Per person (equal)</span><span>${S.people.length ? rmx(total / S.people.length) : "–"}</span></div>` : "");
+  $("#expenses").innerHTML = (S.expenses.map((e, i) => `<div class="exp${editExp === i ? " editing" : ""}"><div class="ed" data-eedit="${i}"><b>${esc(e.name)}</b><small>${e.orig ? `${esc(localIn(e.orig.amt, e.orig.cur))} · ` : ""}${esc(e.payer)} paid · ${e.shares ? esc(Object.entries(e.shares).map(([p, v]) => `${p} ${v.toFixed(2)}`).join(" · ")) : who(e).length === S.people.length ? "everyone" : esc(who(e).join(", "))}</small></div><div style="text-align:right">${rmx(e.amount)}<br><button class="ghost small" data-edel="${i}">remove</button></div></div>`).join("") || '<p class="mut small" style="margin:0">No expenses yet.</p>') + (S.expenses.length ? `<div class="bal" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><b>Total</b><b>${rmx(total)}</b></div><div class="bal mut small"><span>Per person (equal)</span><span>${S.people.length ? rmx(total / S.people.length) : "–"}</span></div>` : "");
   const b = balances(); $("#balances").innerHTML = S.people.map(p => `<div class="bal"><span>${esc(p)}</span><span class="${b[p] > 0.005 ? "pos" : b[p] < -0.005 ? "neg" : "mut"}">${b[p] > 0.005 ? "gets back " : b[p] < -0.005 ? "owes " : ""}${rmx(Math.abs(b[p]))}</span></div>`).join("") || '<p class="mut small" style="margin:0">Add people.</p>';
   renderCur();
   const st = settle(); $("#settle").innerHTML = st.length ? st.map(([a, c, v]) => `<div class="settle"><span>${esc(a)} → ${esc(c)}</span><b>${rmx(v)}</b></div>`).join("") + `<p class="mut small" style="margin:6px 0 0">${st.length} transfer${st.length > 1 ? "s" : ""} and everyone is square.</p>` : '<p class="mut small" style="margin:0">All square.</p>';
@@ -441,14 +448,28 @@ $("#plan").onclick = e => {
   if (d.sedit != null) { startEditStop(+d.sedit); return; }
   const vb = e.target.closest("[data-vote]"); if (vb) { if (!me || !S.people.includes(me)) return toast("Tap your name in People first"); const s = S.stops[+vb.dataset.vote]; s.votes = s.votes || []; s.votes = s.votes.includes(me) ? s.votes.filter(x => x !== me) : [...s.votes, me]; render(); } };
 let eWho = null;
-$("#eWho").onclick = e => { const w = e.target.dataset.w; if (!w) return; e.target.classList.toggle("on"); };
+$("#eWho").onclick = e => { const w = e.target.dataset.w; if (!w) return; e.target.classList.toggle("on"); updateShareHints(); };
 const addExp = () => { const n = $("#eName").value.trim(), a = parseFloat(String($("#ePrice").value).replace(/[^\d.]/g, "")); if (!S.people.length) return toast("Add people first"); if (!n || !(a > 0)) return toast("Need a name and amount");
   const w = [...document.querySelectorAll("#eWho .chip.on")].map(c => c.dataset.w); if (!w.length) return toast("Pick who shared it");
   const r = rate(), local = entryCur !== "RM" && r; const amt = local ? a / r : a;
   const rec = { name: n, amount: Math.round(amt * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w }; if (local) rec.orig = { cur: entryCur, amt: a };
+  if (splitOn) { const sh = computeShares(w, rec.amount, local ? r : 1); if (sh.error) return toast(sh.error); rec.shares = sh.shares; rec.who = Object.keys(sh.shares); }
   if (editExp != null && S.expenses[editExp]) { S.expenses[editExp] = rec; logIt(`edited expense ${n}`); editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; } else { S.expenses.push(rec); logIt(`added expense ${n} ${rm(rec.amount)} (${rec.payer} paid)`); }
-  $("#eName").value = ""; $("#ePrice").value = ""; payerTouched = false; $("#rcpStatus").hidden = true; render(); };
-const startEditExp = i => { const x = S.expenses[i]; if (!x) return; editExp = i; $("#eName").value = x.name; $("#ePrice").value = x.amount; render(false); $("#ePayer").value = x.payer; const w = who(x); document.querySelectorAll("#eWho .chip").forEach(c => c.classList.toggle("on", w.includes(c.dataset.w))); $("#eAdd").textContent = "Save"; $("#eCancel").hidden = false; $("#expForm").scrollIntoView({ behavior: "smooth", block: "start" }); };
+  $("#eName").value = ""; $("#ePrice").value = ""; payerTouched = false; $("#rcpStatus").hidden = true; splitOn = false; document.querySelectorAll("#eShares input").forEach(i => i.value = ""); render(); };
+// per-person shares: typed values are in the entry currency (÷ fx when local); blanks split the remainder equally
+function computeShares(w, total, fx){ const sh = {}, blanks = []; let sum = 0;
+  for (const p of w) { const v = parseFloat(String(($("#eShares input[data-sh=\"" + CSS.escape(p) + "\"]") || {}).value || "").replace(/[^\d.]/g, "")); if (v > 0) { sh[p] = Math.round(v / fx * 100) / 100; sum += sh[p]; } else blanks.push(p); }
+  const rest = Math.round((total - sum) * 100) / 100;
+  if (rest < -0.005) return { error: `Items add up to ${rm(sum)}, more than the total ${rm(total)}` };
+  if (blanks.length) { const each = Math.floor(rest / blanks.length * 100) / 100; blanks.forEach((p, i) => { sh[p] = i === blanks.length - 1 ? Math.round((rest - each * (blanks.length - 1)) * 100) / 100 : each; }); }
+  else if (rest > 0.005) return { error: `${rm(rest)} not assigned to anyone` };
+  for (const p in sh) if (!(sh[p] > 0)) delete sh[p]; if (!Object.keys(sh).length) return { error: "Nobody owes anything?" }; return { shares: sh }; }
+function updateShareHints(){ if (!splitOn) return; const w = [...document.querySelectorAll("#eWho .chip.on")].map(c => c.dataset.w), a = parseFloat(String($("#ePrice").value).replace(/[^\d.]/g, "")) || 0, r = rate(), local = entryCur !== "RM" && r;
+  const sh = a > 0 ? computeShares(w, local ? a / r : a, local ? r : 1) : {}; document.querySelectorAll("#eShares small[data-shv]").forEach(el => { const p = el.dataset.shv; el.textContent = sh.shares && sh.shares[p] != null && w.includes(p) ? (local ? localIn(sh.shares[p] * r, entryCur) : rm(sh.shares[p])) : (w.includes(p) ? "" : "—"); }); }
+$("#eSplit").onclick = () => { splitOn = !splitOn; render(false); if (splitOn) { const f = $("#eShares input"); if (f) f.focus(); } };
+$("#eShares").oninput = updateShareHints; $("#ePrice").addEventListener("input", updateShareHints);
+const startEditExp = i => { const x = S.expenses[i]; if (!x) return; editExp = i; $("#eName").value = x.name; $("#ePrice").value = x.orig ? x.orig.amt : x.amount; splitOn = !!x.shares; render(false); if (x.orig && x.orig.cur === S.cur && rate()) { entryCur = x.orig.cur; renderCur(); } $("#ePayer").value = x.payer; const w = who(x); document.querySelectorAll("#eWho .chip").forEach(c => c.classList.toggle("on", w.includes(c.dataset.w)));
+  if (x.shares) { const r = rate(), local = entryCur !== "RM" && r; document.querySelectorAll("#eShares input").forEach(inp => { const v = x.shares[inp.dataset.sh]; inp.value = v != null ? (local ? (NODEC.has(entryCur) ? Math.round(v * r) : (v * r).toFixed(2)) : v.toFixed(2)) : ""; }); updateShareHints(); } $("#eAdd").textContent = "Save"; $("#eCancel").hidden = false; $("#expForm").scrollIntoView({ behavior: "smooth", block: "start" }); };
 $("#rcpImg").onchange = e => { const f = e.target.files[0]; if (!f) return; if (!API) return toast("Needs the sync server (API) to be set"); const img = new Image(), url = URL.createObjectURL(f);
   img.onload = async () => { const sc = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const data = c.toDataURL("image/jpeg", 0.8); URL.revokeObjectURL(url); e.target.value = "";
     const st = $("#rcpStatus"); st.hidden = false; st.textContent = "Reading the receipt… 5–10 s";
@@ -463,7 +484,7 @@ $("#rcpImg").onchange = e => { const f = e.target.files[0]; if (!f) return; if (
   img.src = url; };
 $("#eCur").onclick = () => { entryCur = entryCur === "RM" && S.cur ? S.cur : "RM"; renderCur(); $("#ePrice").focus(); };
 $("#curSel").onchange = e => { S.cur = e.target.value; entryCur = "RM"; changed(); render(false); loadFx(); };
-$("#eCancel").onclick = () => { editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; $("#eName").value = ""; $("#ePrice").value = ""; render(false); };
+$("#eCancel").onclick = () => { editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; $("#eName").value = ""; $("#ePrice").value = ""; splitOn = false; document.querySelectorAll("#eShares input").forEach(i => i.value = ""); render(false); };
 $("#ePayer").onchange = () => { payerTouched = true; }; $("#eAdd").onclick = addExp; $("#ePrice").onkeydown = e => { if (e.key === "Enter") addExp(); };
 $("#budget").onclick = e => { const i = e.target.dataset.bdel; if (i != null) { S.budget.splice(+i, 1); render(); } };
 $("#expenses").onclick = e => { const i = e.target.dataset.edel; if (i != null) { const before = snap(), nm = S.expenses[+i].name; S.expenses.splice(+i, 1); if (editExp === +i) $("#eCancel").click(); logIt(`removed expense ${nm}`); render(); undoTo(before, `${nm} removed`); return; } const ed = e.target.closest("[data-eedit]"); if (ed) startEditExp(+ed.dataset.eedit); };
@@ -520,7 +541,7 @@ function tripSummary(){
   let t = `Trip: ${S.name || "(unnamed)"}${S.cur ? `\nLocal currency: ${S.cur}${rate() ? ` (RM 1 = ${localIn(rate(), S.cur)})` : ""}` : ""}${here ? `\nUser's current GPS location: ${[here.city, here.country].filter(Boolean).join(", ")} (${here.lat}, ${here.lon})` : ""}\nDates: ${S.from ? S.from + " to " + (S.to || S.from) : "not set"} (${days.length} day${days.length > 1 ? "s" : ""})\nPeople (${S.people.length}): ${S.people.join(", ") || "none"}${me ? `\nThe person asking is: ${me}` : ""}\n\nITINERARY:\n`;
   for (const d of days) { const ss = S.stops.filter(x => x.day === d).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")); t += `${dayLabel(d)}: ` + (ss.map(x => `${x.time || "--:--"} ${x.name}${x.note ? " (" + x.note + ")" : ""}${(x.votes || []).length ? " [" + x.votes.length + " votes]" : ""}`).join("; ") || "nothing planned") + "\n"; }
   if ((S.bookings || []).length) t += `\nBOOKINGS:\n` + S.bookings.map(b => `${b.type}: ${b.title}${b.start ? " " + b.start : ""}${b.end ? " to " + b.end : ""}${b.ref ? " ref " + b.ref : ""}${b.address ? " at " + b.address : ""}${b.note ? " (" + b.note + ")" : ""}`).join("\n") + "\n";
-  t += `\nEXPENSES (${S.expenses.length}, total RM ${S.expenses.reduce((a, e) => a + e.amount, 0).toFixed(2)}):\n` + (S.expenses.map(e => `${e.name} RM ${e.amount.toFixed(2)} paid by ${e.payer}, shared by ${who(e).join("/") || "everyone"}`).join("\n") || "none") + "\n";
+  t += `\nEXPENSES (${S.expenses.length}, total RM ${S.expenses.reduce((a, e) => a + e.amount, 0).toFixed(2)}):\n` + (S.expenses.map(e => `${e.name} RM ${e.amount.toFixed(2)} paid by ${e.payer}, ${e.shares ? "owed: " + Object.entries(e.shares).map(([p, v]) => `${p} RM ${v.toFixed(2)}`).join(", ") : "shared by " + (who(e).join("/") || "everyone")}`).join("\n") || "none") + "\n";
   t += `BALANCES: ` + S.people.map(p => `${p} ${b[p] > 0.005 ? "gets back" : b[p] < -0.005 ? "owes" : "square"} RM ${Math.abs(b[p] || 0).toFixed(2)}`).join("; ") + `\nSETTLE UP: ` + (st.map(([a, c, v]) => `${a} pays ${c} RM ${v.toFixed(2)}`).join("; ") || "nothing") + "\n";
   if (bud.length) t += `BUDGET ESTIMATE per person: ` + bud.map(x => `${x.name} RM ${x.amount.toFixed(2)}`).join("; ") + ` = RM ${bud.reduce((a, x) => a + x.amount, 0).toFixed(2)}\n`;
   t += `PACK LIST: ` + (S.pack.map(k => `${k.name}${k.who ? " (" + k.who + ")" : ""}${k.done ? " ✓" : ""}`).join(", ") || "empty");
