@@ -1,0 +1,11 @@
+{
+  "name": "trip",
+  "private": true,
+  "description": "Group trip planner (static PWA). Tests run against index.html with the sync API mocked.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0"
+  }
+}
