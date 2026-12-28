@@ -258,3 +258,37 @@ test("phrasebook: picks language from currency, shows big, switches language", a
   await expect(page.locator("#phrList")).toContainText("ขอบคุณ");
   await expect(page.locator("#flag")).toHaveText("🇯🇵");
 });
+
+test("empty states: friendly cards with working actions", async ({ page }) => {
+  const s = fakeServer(); await open(page, s, { me: "", people: [] });
+  await page.click("[data-t=money]");
+  await expect(page.locator("#expenses .empty")).toContainText("No expenses yet");
+  await expect(page.locator("#balances .empty")).toContainText("Nothing to balance");
+  await page.click("#balances [data-act=people]");                                                  // jumps to People tab
+  await expect(page.locator("#tab-people")).toBeVisible();
+  await expect(page.locator("#people .empty")).toContainText("Who's coming?");
+  await page.click("[data-t=pack]");
+  await expect(page.locator("#pack .empty")).toContainText("Nothing packed yet");
+  await page.click("#pack [data-act=starter]");                                                     // fills the usual list
+  await expect(page.locator("#pack label").first()).toBeVisible();
+  await page.click("[data-t=plan]");
+  await expect(page.locator("#plan .empty")).toContainText(/Nothing planned|Where are you going/);
+  await page.click("#plan [data-act=ai]");
+  await expect(page.locator("#aiBrief")).toBeFocused();
+});
+
+test("pull to refresh: drag down from the top syncs and toasts", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  const drag = (y0, y1) => page.evaluate(([a, b]) => { const mk = (y) => new Touch({ identifier: 1, target: document.body, clientX: 180, clientY: y }); const ev = (t, y) => document.body.dispatchEvent(new TouchEvent(t, { bubbles: true, cancelable: true, touches: t === "touchend" ? [] : [mk(y)], changedTouches: [mk(y)] })); ev("touchstart", a); for (let y = a; y <= b; y += 20) ev("touchmove", y); ev("touchend", b); }, [y0, y1]);
+  // short drag: nothing happens
+  await drag(100, 150);
+  await expect(page.locator("#ptr")).not.toHaveClass(/show/);
+  // server has newer state → a full pull picks it up
+  s.version = 5; s.state = { ...s.state, people: ["Zac", "Aina", "Tasya"] };
+  await drag(100, 320);
+  await expect(page.locator(".toast")).toContainText("Updated from the group");
+  await expect(page.locator("#people")).toContainText("Tasya");
+  // again with nothing new
+  await drag(100, 320);
+  await expect(page.locator(".toast")).toContainText("Up to date");
+});
