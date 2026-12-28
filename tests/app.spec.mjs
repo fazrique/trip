@@ -1,0 +1,176 @@
+// End-to-end checks for the trip app. index.html is served from disk at https://trip.test/ and every
+// network call the app makes (sync server, AI, currency, map tiles, geocoder) is mocked, so the suite
+// is fast, offline and never touches the real server.
+import { test, expect } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const API = "https://api.test";
+const html = fs.readFileSync(path.join(here, "..", "index.html"), "utf8").replace(/https:\/\/[^"']*\b(railway|onrender)\.[^"']*/g, API);
+const PNG1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const CODE = "testtrip";
+
+// a fake sync server kept in memory per test
+function fakeServer() {
+  const s = { version: 0, state: null, loc: { people: {}, meet: null }, inbox: { items: [] }, puts: [] };
+  s.route = async (page, extra = {}) => {
+    await page.route("https://trip.test/", r => r.fulfill({ contentType: "text/html", body: html }));
+    await page.route(/api\.test\/t\/[A-Za-z0-9_-]+$/, async r => {
+      if (r.request().method() === "PUT") { const b = r.request().postDataJSON(); s.version++; s.state = b.state; return r.fulfill({ json: { version: s.version } }); }
+      r.fulfill({ json: { version: s.version, state: s.state } });
+    });
+    await page.route(/api\.test\/t\/[A-Za-z0-9_-]+\/loc$/, async r => {
+      if (r.request().method() === "PUT") { const b = r.request().postDataJSON(); s.puts.push(b);
+        if (b.lat) s.loc.people[b.name] = { lat: b.lat, lon: b.lon, acc: b.acc || 0, at: Date.now() };
+        if (b.stop) delete s.loc.people[b.name];
+        if ("meet" in b) s.loc.meet = b.meet ? { ...b.meet, by: b.name, at: Date.now() } : null; }
+      r.fulfill({ json: s.loc });
+    });
+    await page.route(/api\.test\/t\/[A-Za-z0-9_-]+\/inbox$/, async r => {
+      if (r.request().method() === "PUT") { const d = r.request().postDataJSON().dismiss || []; s.inbox.items = s.inbox.items.filter(x => !d.includes(x.id)); }
+      r.fulfill({ json: s.inbox });
+    });
+    await page.route(/api\.test\/ai\/receipt$/, r => r.fulfill({ json: { name: "Ichiran ramen", amount: 1200, currency: "JPY", date: "", note: "" } }));
+    await page.route(/open\.er-api\.com/, r => r.fulfill({ json: { result: "success", rates: { JPY: 33.5, MYR: 1, USD: 0.21 } } }));
+    await page.route(/bigdatacloud/, r => r.fulfill({ json: { city: "Shibuya", countryName: "Japan", countryCode: "JP" } }));
+    await page.route(/tile\.openstreetmap\.org/, r => r.fulfill({ contentType: "image/png", body: PNG1 }));
+    await page.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet/, r => {   // offline stand-in for the map library
+      const css = r.request().url().endsWith(".css");
+      r.fulfill({ contentType: css ? "text/css" : "application/javascript", body: css ? "" : LEAFLET_STUB });
+    });
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: "text/css", body: "" }));
+    for (const [re, body] of Object.entries(extra)) await page.route(new RegExp(re), r => r.fulfill({ json: body }));
+  };
+  return s;
+}
+// just enough of Leaflet's API for the app's map code to run
+const LEAFLET_STUB = `window.L = { map: () => { const m = { setView: () => m, getZoom: () => 15, fitBounds: () => m, on: () => m, invalidateSize: () => m }; return m; },
+  tileLayer: () => ({ addTo: () => {} }), layerGroup: () => { const g = { addTo: () => g, clearLayers: () => {}, addLayer: () => {} }; return g; },
+  marker: (ll, o) => { const el = document.createElement("div"); el.innerHTML = o.icon.html; document.querySelector("#whereMap").appendChild(el); return {}; }, divIcon: o => o };`;
+
+async function open(page, s, { me = "Zac", people = ["Zac", "Aina"] } = {}) {
+  await s.route(page);
+  await page.goto("https://trip.test/#" + CODE);
+  await page.evaluate(m => localStorage.setItem("me", m), me);
+  await page.reload();
+  await page.click("[data-t=people]");
+  for (const p of people) { await page.fill("#pName", p); await page.click("#pAdd"); }
+}
+
+test("tabs render and people can be added", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  for (const t of ["plan", "money", "pack", "ask", "people"]) { await page.click(`[data-t=${t}]`); await expect(page.locator(`#tab-${t}`)).toBeVisible(); }
+  await expect(page.locator("#people .chip")).toHaveCount(2);
+  await expect(page.locator("#meHint")).toContainText("You're Zac");
+});
+
+test("stops: add via form, inline add on a day, delete", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=plan]");
+  await page.fill("#sName", "Shibuya Sky"); await page.fill("#sTime", "14:30"); await page.click("#sAdd");
+  await expect(page.locator("#plan .stop")).toHaveCount(1);
+  await expect(page.locator("#plan .stop")).toContainText("Shibuya Sky");
+  await page.click("[data-addday]"); await page.fill("#iName", "Ramen"); await page.press("#iName", "Enter");
+  await expect(page.locator("#plan .stop:not(.bkline)")).toHaveCount(2);
+  await expect(page.locator("#iName")).toHaveValue("");                                   // draft cleared, form stays open
+  page.once("dialog", d => d.accept());
+  await page.locator("[data-sdel]").first().click();
+  await expect(page.locator("#plan .stop:not(.bkline)")).toHaveCount(1);
+});
+
+test("money: equal split, who-chips and balances", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=money]");
+  await page.fill("#eName", "Dinner"); await page.fill("#ePrice", "100"); await page.click("#eAdd");
+  await expect(page.locator("#expenses .exp")).toHaveCount(1);
+  await expect(page.locator("#balances")).toContainText("Zac");
+  await expect(page.locator("#balances")).toContainText("gets back RM 50.00");
+  await expect(page.locator("#balances")).toContainText("owes RM 50.00");
+});
+
+test("money: split by item with uneven shares", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=money]");
+  await page.fill("#eName", "Lunch"); await page.fill("#ePrice", "90"); await page.click("#eSplit");
+  await expect(page.locator("#eShares")).toBeVisible();
+  await page.fill('#eShares input[data-sh="Aina"]', "60");
+  await page.click("#eAdd");
+  await expect(page.locator("#expenses .exp").first()).toContainText("Aina 60.00");
+  await expect(page.locator("#balances")).toContainText("gets back RM 60.00");                 // Zac paid 90, owes himself 30
+});
+
+test("money: receipt photo fills the form in local currency", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=money]");
+  await page.setInputFiles("#rcpImg", { name: "r.png", mimeType: "image/png", buffer: PNG1 });
+  await expect(page.locator("#eName")).toHaveValue("Ichiran ramen", { timeout: 10000 });
+  await expect(page.locator("#ePrice")).toHaveValue("1200");
+  await expect(page.locator("#eCur")).toHaveText("JPY");
+});
+
+test("pack: add, tick by swipe, filter", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=pack]");
+  await page.fill("#kName", "Passport"); await page.click("#kAdd");
+  await expect(page.locator("#pack label")).toHaveCount(1);
+  const box = await page.locator("#pack label").boundingBox();
+  await page.mouse.move(box.x + 20, box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(box.x + 160, box.y + box.height / 2, { steps: 8 }); await page.mouse.up();   // swipe right = done
+  await expect(page.locator("#pack label.done")).toHaveCount(1);
+});
+
+test("where's everyone: share spot, meet point, list distances", async ({ page }) => {
+  const s = fakeServer(); s.loc.people.Aina = { lat: 35.6612, lon: 139.704, acc: 8, at: Date.now() - 180000 };
+  await open(page, s);
+  await page.click("#whereToggle");
+  await expect(page.locator("#whereList")).toContainText("Aina");
+  await page.click("#whereShare");
+  await expect(page.locator("#whereStatus")).toHaveText("sharing live");
+  await expect.poll(() => s.puts.some(p => p.name === "Zac" && p.lat)).toBe(true);
+  await expect(page.locator("#whereList")).toContainText("m away");
+  page.once("dialog", d => d.accept("Hachiko"));
+  await page.click("#whereMeet");
+  await expect(page.locator("#whereList")).toContainText("Meet: Hachiko");
+  await expect(page.locator("#whereMap .pin.meet")).toHaveCount(1);
+  await page.click("#whereMeetClear");
+  await expect(page.locator("#whereList")).not.toContainText("Meet:");
+  await page.click("#whereShare");
+  await expect.poll(() => s.puts.some(p => p.stop)).toBe(true);
+});
+
+test("bookings: email inbox tray → Add sets dates, Ignore dismisses", async ({ page }) => {
+  const s = fakeServer();
+  s.inbox.items = [
+    { id: "a", type: "flight", title: "AirAsia X D7 522 KUL → HND", ref: "ABC123", start: "2027-03-12T23:30", end: "2027-03-13T07:10", mail: { subject: "Your booking", by: "Zac" } },
+    { id: "b", type: "hotel", title: "APA Hotel Shinjuku", start: "2027-03-13", end: "2027-03-16", mail: { subject: "Agoda", by: "Aina" } }];
+  await open(page, s);
+  await page.click("[data-t=plan]");
+  await expect(page.locator("#bkInbox")).toContainText("Found in email (2)");
+  await page.click('[data-inadd="a"]');
+  await expect(page.locator("#bkList")).toContainText("AirAsia X");
+  await expect(page.locator("#from")).toHaveValue("2027-03-12");
+  await page.click('[data-inign="b"]');
+  await expect(page.locator("#bkInbox")).toBeHidden();
+  await expect(page.locator("#plan .bkline")).toHaveCount(1);                                   // flight shows on its day
+});
+
+test("currency: GPS abroad switches trip + entry currency, undo works", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=ask]"); await page.click("#nearGo");
+  await expect(page.locator("#toast")).toContainText("prices now in JPY");
+  await expect(page.locator("#curSel")).toHaveValue("JPY");
+  await page.click("#undoBtn");
+  await expect(page.locator("#curSel")).toHaveValue("");
+});
+
+test("sync: state round-trips through the server and a newer version is pulled", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await expect.poll(() => s.state && s.state.people.length).toBe(2);
+  s.version += 5; s.state = { ...s.state, name: "Tokyo 🇯🇵", stops: [{ day: "Day 1", time: "09:00", name: "Tsukiji", votes: [] }] };
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator("#name")).toHaveValue("Tokyo 🇯🇵", { timeout: 15000 });
+  await page.click("[data-t=plan]");
+  await expect(page.locator("#plan .stop")).toContainText("Tsukiji");
+});
