@@ -25,9 +25,9 @@
   .sub #days{font-weight:600}.sub #sync{margin-left:auto;font-weight:700;background:rgba(0,0,0,.18);padding:3px 9px;border-radius:999px;font-size:12px;color:#fff!important}
   .tabbar{position:sticky;top:0;z-index:30;max-width:600px;margin:0 auto;padding:10px 14px 6px}.tabbar::before{content:"";position:absolute;inset:0 0 -10px;background:linear-gradient(var(--bg) 55%,transparent);z-index:-1;pointer-events:none}
   .tabs{display:flex;gap:4px;margin:0;padding:4px;border-radius:16px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(10px);box-shadow:var(--sh)}
-  .tabs button{flex:1;background:none;border:0;border-radius:12px;color:var(--mut);padding:9px 0 8px;font:inherit;font-weight:600;font-size:12.5px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:.18s;cursor:pointer}
+  .tabs button{flex:1;background:none;border:0;border-radius:12px;color:var(--mut);padding:9px 0 8px;font:inherit;font-weight:600;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:3px;transition:.18s;cursor:pointer;min-width:0;letter-spacing:.01em}
   .tabs button::before{font-size:18px;line-height:1;filter:grayscale(1);opacity:.75;transition:.18s}
-  .tabs button[data-t=people]::before{content:"👥"}.tabs button[data-t=plan]::before{content:"🗺️"}.tabs button[data-t=money]::before{content:"💸"}.tabs button[data-t=pack]::before{content:"🎒"}.tabs button[data-t=ask]::before{content:"✨"}
+  .tabs button[data-t=people]::before{content:"👥"}.tabs button[data-t=plan]::before{content:"🗺️"}.tabs button[data-t=money]::before{content:"💸"}.tabs button[data-t=pack]::before{content:"🎒"}.tabs button[data-t=ask]::before{content:"✨"}.tabs button[data-t=tools]::before{content:"🧰"}
   .tabs button.on{color:var(--txt);background:var(--accA);box-shadow:inset 0 0 0 1px rgba(255,122,89,.35)}.tabs button.on::before{filter:none;opacity:1;transform:translateY(-1px)}
   main{max-width:600px;margin:0 auto;padding:6px 14px 110px}
   section{animation:fade .25s ease}@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -102,15 +102,22 @@
   #rcpStatus{font-size:12.5px}
   .fileBtn{position:relative;overflow:hidden}.fileBtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
   .mut{color:var(--mut)}.small{font-size:13px}.big{font-size:22px;font-weight:800}
+  .ch{display:flex;align-items:center;gap:10px;margin-bottom:10px}.ch b{font-size:15px;letter-spacing:-.01em}.ch .ic{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,var(--accA),transparent),var(--bg2);border:1px solid var(--line);display:grid;place-items:center;font-size:17px;flex:none}
+  .phr{display:flex;flex-direction:column}.phr .ph{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px;transition:background .15s}.phr .ph:first-child{border-top:0}.phr .ph:hover{background:var(--accA)}.phr .ph .en{flex:1;min-width:0}.phr .ph .en small{display:block;color:var(--mut);font-size:12px;margin-top:1px}.phr .ph .nat{text-align:right;flex:1.2;min-width:0;font-size:17px;font-weight:600;line-height:1.3}.phr .ph .nat small{display:block;color:var(--mut);font-size:11.5px;font-weight:500}.phr .ph .say{flex:none;width:34px;height:34px;border-radius:10px;padding:0;display:grid;place-items:center;background:var(--bg2)}
+  .phr .cat{font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.14em;font-weight:700;padding:12px 4px 2px}
+  .big{position:fixed;inset:0;z-index:70;background:#fff;color:#111;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;cursor:pointer}.big.open{display:flex;animation:fade .2s ease}.big .nat{font-size:clamp(34px,9vw,64px);font-weight:800;line-height:1.2;letter-spacing:-.01em}.big .rom{font-size:20px;color:#666;margin-top:14px}.big .en{font-size:18px;color:#999;margin-top:26px}.big .hint{position:absolute;bottom:22px;font-size:13px;color:#aaa}.big .say{position:absolute;top:18px;right:18px;width:48px;height:48px;border-radius:50%;background:#111;color:#fff;border:0;font-size:20px;display:grid;place-items:center}
+  .card{transition:border-color .2s,transform .2s}.card:has(input:focus){border-color:var(--line2)}
+  .tabs button.on{animation:pop .22s ease}@keyframes pop{0%{transform:scale(.96)}60%{transform:scale(1.02)}100%{transform:none}}
+  .sub .flag{font-size:16px;line-height:1}
   a{color:var(--acc)}
 </style>
 </head>
 <body>
 <header>
   <div class="hero"><div class="top"><button class="menu" id="menu" title="My trips">☰</button><h1><input id="name" placeholder="Name your trip…" autocomplete="off"></h1></div>
-  <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span id="sync" class="small"></span></div><div class="prog" id="prog"></div></div>
+  <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span class="flag" id="flag"></span> <span id="sync" class="small"></span></div><div class="prog" id="prog"></div></div>
 </header>
-<nav class="tabbar"><div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button><button data-t="ask">Ask</button></div></nav>
+<nav class="tabbar"><div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button><button data-t="tools">Tools</button><button data-t="ask">Ask</button></div></nav>
 <main>
   <section id="tab-people" hidden>
     <div class="card"><div class="row"><input id="pName" placeholder="Name"><button class="p" id="pAdd">Add</button></div><div class="chips" id="people" style="margin-top:10px"></div><p class="mut small" id="meHint" style="margin:8px 0 0">Tap your own name so this phone knows who you are. ✕ removes someone.</p></div>
@@ -167,19 +174,28 @@
     <h2>Expenses</h2><div class="card" id="expenses"></div>
     <h2>Balances</h2><div class="card" id="balances"></div>
     <h2>Settle up</h2><div class="card" id="settle"></div>
+  </section>
+
+  <section id="tab-tools" hidden>
+    <h2 style="margin-top:4px">Say it</h2>
+    <div class="card" id="phrCard"><div class="ch"><span class="ic">🗣️</span><b>Phrasebook</b><span class="mut small" style="margin-left:auto">works offline</span></div>
+      <div class="chips" id="phrLangs"></div>
+      <p class="mut small" style="margin:8px 0 6px">Tap a phrase to show it big to the shopkeeper. 🔊 says it out loud.</p>
+      <div id="phrList" class="phr"></div></div>
+    <h2>Around you</h2>
+    <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Shows food, toilets, ATMs around you and sets the local currency.</div></div>
     <h2>Fun money</h2>
-    <div class="card" id="walkCard"><div class="row" style="justify-content:space-between;align-items:center"><b>🚶 Walk &amp; Treat</b><span class="mut small" id="walkRate"></span></div>
+    <div class="card" id="walkCard"><div class="ch"><span class="ic">🚶</span><b>Walk &amp; Treat</b><span class="mut small" id="walkRate" style="margin-left:auto"></span></div>
       <div id="walkBody" style="margin-top:6px"></div>
       <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><input id="walkSteps" inputmode="numeric" placeholder="Steps from your phone's health app" style="flex:1;min-width:150px"><button class="ghost" id="walkSet">Set</button><button class="p" id="walkTreat">🍦 Log the treat</button></div>
       <p class="mut small" style="margin:8px 0 0">Distance comes from your location while "Share my spot" is on, or type today's steps. RM 3 per km, in local money. Nonsense, but earned.</p></div>
-    <div class="card" id="hagCard"><b>🤝 Haggle</b>
+    <div class="card" id="hagCard"><div class="ch"><span class="ic">🤝</span><b>Haggle</b><span class="mut small" style="margin-left:auto">fair price, fast</span></div>
       <div class="row" style="margin-top:8px"><input id="hagPrice" inputmode="decimal" placeholder="Asking price" style="flex:1"><input id="hagItem" placeholder="Item (optional)" style="flex:1.4"><button class="p" id="hagGo">Advise</button></div>
       <div id="hagOut" class="small" style="margin-top:8px"></div></div>
   </section>
 
   <section id="tab-ask" hidden>
     <div class="card ai"><b>✨ Ask about this trip</b><p class="mut small" style="margin:4px 0 0">It knows your plan, people, money and pack list. Try: "who still owes who?", "food near Penang Hill?", "what if it rains on day 2?"</p></div>
-    <div class="card near" id="near"><div class="row" style="justify-content:space-between;align-items:center"><b>📍 What's near me now</b><button class="ghost small" id="nearGo">Find me</button></div><div id="nearBody" class="small mut" style="margin-top:6px">Uses your phone GPS. Shows food, toilets, ATMs around you and sets the local currency.</div></div>
     <div id="askLog"></div>
     <div class="card"><div class="row"><input id="askQ" placeholder="Ask anything…" style="flex:1" autocomplete="off"><button class="p" id="askGo">Ask</button></div>
       <div class="row" style="margin-top:8px;justify-content:space-between"><div class="chips" id="askSugg"></div><button class="ghost small" id="askClear">Clear</button></div></div>
@@ -199,6 +215,7 @@
   <div id="logWrap" hidden><b style="font-size:14px">Activity · this trip</b><div class="log" id="log" style="margin-top:6px"></div></div>
   <p class="mut small" style="margin:auto 0 0">Trips you've opened on this phone. Removing one here only hides it; anyone with its link still has it.</p>
 </div></div>
+<div class="big" id="big"><button class="say" id="bigSay" title="Say it">🔊</button><div class="nat" id="bigNat"></div><div class="rom" id="bigRom"></div><div class="en" id="bigEn"></div><div class="hint">Tap anywhere to close</div></div>
 <section id="exportView"></section>
 <div class="onb" id="onb" hidden><div class="onb-card"><div class="onb-logo">✈️</div><h2>Plan a trip together</h2>
   <ol><li><b>Name the trip</b> and pick the dates</li><li><b>Add the people</b> going (tap your own name)</li><li><b>Share the link</b> — everyone edits the same plan, money and pack list</li></ol>
@@ -216,7 +233,7 @@
 const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const rm = n => "RM " + (Math.round(n * 100) / 100).toFixed(2);
 // ---------- currency (country → currency, rates from open.er-api.com, free) ----------
-const CUR = { JP: "JPY", TH: "THB", ID: "IDR", SG: "SGD", KR: "KRW", VN: "VND", CN: "CNY", HK: "HKD", MO: "MOP", TW: "TWD", PH: "PHP", KH: "KHR", LA: "LAK", MM: "MMK", BN: "BND", IN: "INR", LK: "LKR", NP: "NPR", MV: "MVR", AU: "AUD", NZ: "NZD", GB: "GBP", US: "USD", CA: "CAD", CH: "CHF", TR: "TRY", AE: "AED", SA: "SAR", QA: "QAR", EG: "EGP", MA: "MAD", ZA: "ZAR", BD: "BDT", PK: "PKR", NO: "NOK", SE: "SEK", DK: "DKK", CZ: "CZK", PL: "PLN", HU: "HUF", MX: "MXN", BR: "BRL" };
+const CUR = { JP: "JPY", TH: "THB", ID: "IDR", SG: "SGD", KR: "KRW", VN: "VND", CN: "CNY", HK: "HKD", MO: "MOP", TW: "TWD", PH: "PHP", KH: "KHR", LA: "LAK", MM: "MMK", BN: "BND", IN: "INR", LK: "LKR", NP: "NPR", MV: "MVR", AU: "AUD", NZ: "NZD", GB: "GBP", US: "USD", CA: "CAD", CH: "CHF", TR: "TRY", AE: "AED", SA: "SAR", QA: "QAR", EG: "EGP", MA: "MAD", ZA: "ZAR", BD: "BDT", PK: "PKR", NO: "NOK", SE: "SEK", DK: "DKK", CZ: "CZK", PL: "PLN", HU: "HUF", MX: "MXN", BR: "BRL", FR: "EUR", DE: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", PT: "EUR", AT: "EUR", BE: "EUR", IE: "EUR", FI: "EUR", GR: "EUR" };
 for (const c of "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ")) CUR[c] = "EUR";
 const SYM = { JPY: "¥", THB: "฿", IDR: "Rp", SGD: "S$", KRW: "₩", VND: "₫", CNY: "¥", HKD: "HK$", TWD: "NT$", PHP: "₱", INR: "₹", AUD: "A$", NZD: "NZ$", GBP: "£", USD: "$", CAD: "C$", EUR: "€", TRY: "₺", AED: "AED ", SAR: "SAR ", KHR: "៛", BND: "B$", CHF: "CHF ", KRW: "₩" };
 const NODEC = new Set(["JPY", "KRW", "VND", "IDR", "KHR", "LAK", "MMK", "HUF"]);
@@ -305,6 +322,7 @@ function settle(){ // greedy: biggest debtor pays biggest creditor
 // ---------- render ----------
 function render(local = true){
   if (document.activeElement !== $("#name")) $("#name").value = S.name; $("#from").value = S.from; $("#to").value = S.to;
+  $("#flag").textContent = CUR_FLAG[S.cur] || ""; $("#flag").title = S.cur ? "Local currency " + S.cur : "";
   const days = dayList(), todayISO = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   let dtxt = S.from ? `${days.length} day${days.length > 1 ? "s" : ""}` : "";
   if (S.from) { const dl = Math.round((new Date(S.from) - new Date(todayISO)) / 86400000); if (dl > 0) dtxt += ` · in ${dl} day${dl > 1 ? "s" : ""}`; else if (days.includes(todayISO)) dtxt += ` · day ${days.indexOf(todayISO) + 1} of ${days.length}`; else if (dl < 0 && todayISO > (S.to || S.from)) dtxt += " · done"; }
@@ -317,7 +335,8 @@ function render(local = true){
     $("#prog").innerHTML = parts.map(p => `<span>${esc(p)}</span>`).join(""); }
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   onboard();
-  for (const t of ["people", "plan", "money", "pack", "ask"]) $("#tab-" + t).hidden = t !== tab;
+  for (const t of ["people", "plan", "money", "pack", "tools", "ask"]) $("#tab-" + t).hidden = t !== tab;
+  if (tab === "tools") renderPhr();
   if (tab === "ask") renderAsk();
   aiLog();
   // people
@@ -652,7 +671,7 @@ function renderWalk(){ const el = $("#walkBody"); if (!el) return; const w = wal
   const tier = w.km < 2 ? ["🥤", "a drink"] : w.km < 5 ? ["🍡", "a snack"] : w.km < 9 ? ["🍦", "a proper dessert"] : w.km < 14 ? ["🍰", "cake AND coffee"] : ["🍣", "a full dinner upgrade"];
   el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:baseline"><span><b style="font-size:22px">${w.km} km</b> <span class="mut small">today · ~${w.steps.toLocaleString("en")} steps${w.fromSteps ? " (typed)" : ""}</span></span><b style="font-size:18px">${tier[0]} ${rm(budget)}</b></div><div class="walkbar"><i style="width:${Math.min(100, w.km / goal * 100)}%"></i></div><div class="mut small">${w.km === 0 ? "No distance yet — share your spot in People, or type your steps." : `Earned ${tier[1]}${S.cur && r ? ` · ≈ ${localIn(budget * r, S.cur)}` : ""}. ${w.km < goal ? `${(goal - w.km).toFixed(1)} km to the ${goal} km bonus.` : "10 km bonus unlocked 🎉"}`}</div>`; }
 $("#walkSet").onclick = () => { const n = parseInt(String($("#walkSteps").value).replace(/\D/g, ""), 10); if (!(n > 0)) return toast("Type your steps"); const o = walkLog(), k = todayKey(); o[k] = { ...(o[k] || {}), steps: n }; walkSave(o); $("#walkSteps").value = ""; renderWalk(); toast("Steps saved"); };
-$("#walkTreat").onclick = () => { const w = walkToday(); if (w.km <= 0) return toast("Walk first 😄"); const budget = w.km * TREAT_RM_PER_KM, r = rate(); $("#eName").value = `Treat 🍦 (${w.km} km walked)`; $("#ePrice").value = S.cur && r && entryCur === S.cur ? Math.round(budget * r) : budget.toFixed(2); $("#eName").scrollIntoView({ behavior: "smooth", block: "center" }); toast("Filled in — adjust and tap Add"); };
+$("#walkTreat").onclick = () => { const w = walkToday(); if (w.km <= 0) return toast("Walk first 😄"); const budget = w.km * TREAT_RM_PER_KM, r = rate(); $("#eName").value = `Treat 🍦 (${w.km} km walked)`; $("#ePrice").value = S.cur && r && entryCur === S.cur ? Math.round(budget * r) : budget.toFixed(2); tab = "money"; render(false); $("#eName").scrollIntoView({ behavior: "smooth", block: "center" }); toast("Filled in — adjust and tap Add"); };
 
 // haggling norms by currency: haggle 0 = fixed prices, 1 = only markets/souvenirs, 2 = common, 3 = expected. open/target = fraction of the asking price.
 const HAG = { JPY: [0, 1, 1, "Prices are fixed; asking for a discount is awkward. Flea markets: a polite \"sukoshi yasuku?\" (a bit cheaper?) at most."], KRW: [1, .8, .9, "Department stores no. Namdaemun/Dongdaemun markets: 10–20% for cash or buying several."], TWD: [1, .8, .9, "Night markets are fixed; small discount for buying several."], SGD: [0, 1, 1, "Fixed prices nearly everywhere."], HKD: [1, .6, .75, "Ladies' Market / Temple St: start at 60%, settle around 70–75%."], CNY: [2, .4, .55, "Markets and small shops: open at 40%, expect to land at half. Walk away once — they usually call you back."], THB: [2, .5, .7, "Markets: open at half, settle ~70%. Smile, keep it light; never haggle on food."], VND: [2, .4, .6, "Markets: open at 40–50%, settle ~60%. Tourist markups are steep; walking away works."], IDR: [2, .4, .6, "Bali markets: open at 40%, settle ~60%. Fixed-price shops are fixed."], MYR: [1, .6, .75, "Petaling Street / pasar malam: start at 60–70%. Malls and food are fixed."], PHP: [1, .6, .75, "Markets and tricycle fares: a little; malls fixed."], KHR: [2, .5, .7, "Markets: open at half, settle ~70%; small amounts, stay friendly."], LAK: [2, .5, .7, "Markets: open at half, settle ~70%."], INR: [3, .4, .55, "Expected in markets and with rickshaws: open at 40%, settle around half. Fixed-price shops say so."], LKR: [2, .5, .65, "Markets and tuk-tuks: open at half, settle ~65%."], TRY: [3, .4, .6, "Bazaars: tea first, then open at 40%, settle ~60%. It's a social game; enjoy it."], EGP: [3, .3, .5, "Open at 30%, settle around half. Walk away at least once."], MAD: [3, .3, .5, "Souks: open at a third, settle around half. Don't start unless you intend to buy."], AED: [1, .7, .85, "Souks yes (open at 70%), malls no."], MXN: [1, .7, .8, "Markets: modest, 10–30%. Food and transport fixed."], USD: [0, 1, 1, "Fixed prices. Garage sales and flea markets only."], EUR: [0, 1, 1, "Fixed prices; flea markets small discounts."], GBP: [0, 1, 1, "Fixed prices; car-boot sales only."], AUD: [0, 1, 1, "Fixed prices."] };
@@ -723,6 +742,47 @@ const mapsNear = (what, la, lo) => `https://www.google.com/maps/search/${encodeU
 function renderNear(){ if (!here) return; const { lat, lon, city, country, cc } = here; const nowS = new Date().toLocaleTimeString("en-MY", { hour: "2-digit", minute: "2-digit" });
   const chips = [["🍜 Food", "restaurants"], ["☕ Cafe", "cafe"], ["🚻 Toilet", "public toilet"], ["🏪 Convenience", "convenience store"], ["🏧 ATM", "atm"], ["🚇 Station", "train station"], ["💊 Pharmacy", "pharmacy"], ["🛒 Supermarket", "supermarket"]];
   $("#nearBody").innerHTML = `<div style="color:var(--txt)"><b>${esc([city, country].filter(Boolean).join(", ") || "Unknown place")}</b> · ${nowS}${S.cur && rate() ? ` · RM 1 ≈ ${esc(localIn(rate(), S.cur))}` : ""}</div><div class="chips" style="margin-top:6px">${chips.map(([t, q]) => `<a class="chip" target="_blank" rel="noopener" href="${mapsNear(q, lat, lon)}">${t}</a>`).join("")}</div><div class="row" style="margin-top:8px"><button class="p small" id="nearAi">✨ What should I do nearby?</button><a class="ghost small" style="text-decoration:none;padding:6px 10px" target="_blank" rel="noopener" href="https://www.google.com/maps/@${lat},${lon},17z">Open map</a></div>`; }
+
+// ---------- Phrasebook (offline) ----------
+const PH_EN = [
+  ["Basics", "Hello", "Thank you", "Yes", "No", "Excuse me / sorry", "I don't understand", "Do you speak English?", "Goodbye"],
+  ["Shopping", "How much is this?", "Too expensive", "Can you give a discount?", "One of this, please"],
+  ["Food", "The bill, please", "No pork, please", "Is this halal?", "Not spicy, please", "Water, please", "Delicious!"],
+  ["Getting around", "Where is the toilet?", "Please take me here (show address)", "Help!"]];
+const PH_ORDER = ["Hello","Thank you","Yes","No","Excuse me / sorry","I don't understand","Do you speak English?","Goodbye","How much is this?","Too expensive","Can you give a discount?","One of this, please","The bill, please","No pork, please","Is this halal?","Not spicy, please","Water, please","Delicious!","Where is the toilet?","Please take me here (show address)","Help!"];
+// each language: [name, flag, speech lang, 21 entries in PH_ORDER order as "native|romanisation" (romanisation optional)]
+const PH = {
+  ja: ["Japanese", "🇯🇵", "ja-JP", ["こんにちは|Konnichiwa","ありがとうございます|Arigatō gozaimasu","はい|Hai","いいえ|Iie","すみません|Sumimasen","わかりません|Wakarimasen","英語を話せますか？|Eigo o hanasemasu ka?","さようなら|Sayōnara","これはいくらですか？|Kore wa ikura desu ka?","高すぎます|Takasugimasu","安くなりますか？|Yasuku narimasu ka?","これを一つください|Kore o hitotsu kudasai","お会計お願いします|Okaikei onegaishimasu","豚肉なしでお願いします|Butaniku nashi de onegaishimasu","これはハラルですか？|Kore wa hararu desu ka?","辛くしないでください|Karaku shinaide kudasai","お水をください|Omizu o kudasai","おいしい！|Oishii!","トイレはどこですか？|Toire wa doko desu ka?","ここに行ってください|Koko ni itte kudasai","助けて！|Tasukete!"]],
+  ko: ["Korean", "🇰🇷", "ko-KR", ["안녕하세요|Annyeonghaseyo","감사합니다|Gamsahamnida","네|Ne","아니요|Aniyo","실례합니다 / 죄송합니다|Sillyehamnida / Joesonghamnida","모르겠어요|Moreugesseoyo","영어 할 수 있어요?|Yeongeo hal su isseoyo?","안녕히 계세요|Annyeonghi gyeseyo","이거 얼마예요?|Igeo eolmayeyo?","너무 비싸요|Neomu bissayo","깎아 주세요|Kkakka juseyo","이거 하나 주세요|Igeo hana juseyo","계산서 주세요|Gyesanseo juseyo","돼지고기 빼 주세요|Dwaejigogi ppae juseyo","이거 할랄이에요?|Igeo hallal-ieyo?","안 맵게 해 주세요|An maepge hae juseyo","물 주세요|Mul juseyo","맛있어요!|Masisseoyo!","화장실 어디예요?|Hwajangsil eodiyeyo?","여기로 가 주세요|Yeogiro ga juseyo","도와주세요!|Dowajuseyo!"]],
+  th: ["Thai", "🇹🇭", "th-TH", ["สวัสดี ครับ/ค่ะ|Sawatdee khráp/khâ","ขอบคุณ|Khòp khun","ใช่|Châi","ไม่|Mâi","ขอโทษ|Khǒr thôht","ไม่เข้าใจ|Mâi khâo jai","พูดภาษาอังกฤษได้ไหม|Phûut phaasǎa angkrìt dâi mǎi?","ลาก่อน|Laa kòn","อันนี้เท่าไหร่|An níi thâo rài?","แพงไป|Phaeng pai","ลดได้ไหม|Lót dâi mǎi?","ขออันนี้หนึ่งอัน|Khǒr an níi nùeng an","เช็คบิล|Chék bin","ไม่ใส่หมู|Mâi sài mǔu","อันนี้ฮาลาลไหม|An níi haalaan mǎi?","ไม่เผ็ด|Mâi phèt","ขอน้ำ|Khǒr náam","อร่อย!|Aròi!","ห้องน้ำอยู่ที่ไหน|Hông náam yùu thîi nǎi?","ไปที่นี่|Pai thîi nîi","ช่วยด้วย!|Chûay dûay!"]],
+  zh: ["Mandarin", "🇨🇳", "zh-CN", ["你好|Nǐ hǎo","谢谢|Xièxie","是|Shì","不是|Bú shì","不好意思|Bù hǎoyìsi","我听不懂|Wǒ tīng bù dǒng","你会说英语吗？|Nǐ huì shuō Yīngyǔ ma?","再见|Zàijiàn","这个多少钱？|Zhège duōshǎo qián?","太贵了|Tài guì le","可以便宜一点吗？|Kěyǐ piányi yìdiǎn ma?","请给我一个这个|Qǐng gěi wǒ yí gè zhège","买单|Mǎidān","请不要放猪肉|Qǐng bú yào fàng zhūròu","这是清真的吗？|Zhè shì qīngzhēn de ma?","不要辣|Bú yào là","请给我水|Qǐng gěi wǒ shuǐ","好吃！|Hǎochī!","洗手间在哪里？|Xǐshǒujiān zài nǎlǐ?","请带我去这里|Qǐng dài wǒ qù zhèlǐ","救命！|Jiùmìng!"]],
+  yue: ["Cantonese", "🇭🇰", "zh-HK", ["你好|Néih hóu","唔該 / 多謝|M̀h gōi / Dō jeh","係|Haih","唔係|M̀h haih","唔好意思|M̀h hóu yi si","我唔明|Ngóh m̀h mìhng","你識唔識講英文？|Néih sīk m̀h sīk góng Yīng mán?","拜拜|Bāai baai","呢個幾多錢？|Nī go géi dō chín?","太貴喇|Taai gwai la","平啲得唔得？|Pèhng dī dāk m̀h dāk?","要一個呢個|Yiu yāt go nī go","唔該埋單|M̀h gōi màaih dāan","唔要豬肉|M̀h yiu jyū yuhk","呢個係唔係清真？|Nī go haih m̀h haih chīng jān?","唔要辣|M̀h yiu laaht","唔該畀杯水|M̀h gōi béi būi séui","好好食！|Hóu hóu sihk!","洗手間喺邊度？|Sái sáu gāan hái bīn douh?","唔該帶我去呢度|M̀h gōi daai ngóh heui nī douh","救命呀！|Gau mehng a!"]],
+  vi: ["Vietnamese", "🇻🇳", "vi-VN", ["Xin chào","Cảm ơn","Vâng","Không","Xin lỗi","Tôi không hiểu","Bạn nói tiếng Anh được không?","Tạm biệt","Cái này bao nhiêu tiền?","Đắt quá","Giảm giá được không?","Cho tôi một cái này","Tính tiền","Không thịt heo","Cái này có halal không?","Không cay","Cho tôi nước","Ngon quá!","Nhà vệ sinh ở đâu?","Làm ơn đưa tôi đến đây","Cứu tôi với!"]],
+  tl: ["Tagalog", "🇵🇭", "fil-PH", ["Kumusta po","Salamat po","Opo","Hindi po","Pasensya na po","Hindi ko po naiintindihan","Marunong po ba kayong mag-Ingles?","Paalam po","Magkano po ito?","Ang mahal naman po","Pwede po bang tumawad?","Isa nito po","Bill po","Walang baboy po","Halal po ba ito?","Hindi po maanghang","Tubig po","Masarap!","Nasaan po ang CR?","Pakidala po ako dito","Tulong!"]],
+  km: ["Khmer", "🇰🇭", "km-KH", ["សួស្តី|Suostei","អរគុណ|Arkun","បាទ / ចាស|Baat (m) / Chaa (f)","ទេ|Te","សុំទោស|Som toh","ខ្ញុំមិនយល់ទេ|Khnhom min yol te","អ្នកនិយាយភាសាអង់គ្លេសបានទេ?|Neak niyeay pheasa anglé ban te?","លាហើយ|Lea haey","នេះថ្លៃប៉ុន្មាន?|Nih thlai ponman?","ថ្លៃពេក|Thlai pek","បញ្ចុះថ្លៃបានទេ?|Banhchoh thlai ban te?","សុំមួយនេះ|Som muoy nih","គិតលុយ|Kit luy","កុំដាក់សាច់ជ្រូក|Kom dak sach chrouk","នេះហាឡាល់ទេ?|Nih halal te?","កុំហឹរ|Kom hel","សុំទឹក|Som teuk","ឆ្ងាញ់!|Chhnganh!","បង្គន់នៅឯណា?|Bangkun nov ae na?","សូមជូនខ្ញុំទៅទីនេះ|Som choun khnhom tov ti nih","ជួយផង!|Chuoy phong!"]],
+  hi: ["Hindi", "🇮🇳", "hi-IN", ["नमस्ते|Namaste","धन्यवाद|Dhanyavaad","हाँ|Haan","नहीं|Nahin","माफ़ कीजिए|Maaf kijiye","मुझे समझ नहीं आया|Mujhe samajh nahin aaya","क्या आप अंग्रेज़ी बोलते हैं?|Kya aap angrezi bolte hain?","अलविदा|Alvida","यह कितने का है?|Yeh kitne ka hai?","बहुत महँगा है|Bahut mehnga hai","कुछ कम कीजिए|Kuch kam kijiye","यह एक दीजिए|Yeh ek dijiye","बिल दीजिए|Bill dijiye","सूअर का मांस नहीं|Suar ka maans nahin","क्या यह हलाल है?|Kya yeh halal hai?","तीखा नहीं|Teekha nahin","पानी दीजिए|Paani dijiye","बहुत स्वादिष्ट!|Bahut swadisht!","टॉयलेट कहाँ है?|Toilet kahan hai?","मुझे यहाँ ले चलिए|Mujhe yahan le chaliye","बचाओ!|Bachao!"]],
+  ar: ["Arabic", "🇦🇪", "ar-SA", ["مرحباً|Marhaban","شكراً|Shukran","نعم|Na'am","لا|La","عفواً|Afwan","لا أفهم|La afham","هل تتكلم الإنجليزية؟|Hal tatakallam al-ingliziyya?","مع السلامة|Ma'a as-salama","بكم هذا؟|Bikam hatha?","غالي جداً|Ghali jiddan","ممكن خصم؟|Mumkin khasm?","واحد من هذا من فضلك|Wahid min hatha min fadlik","الحساب من فضلك|Al-hisab min fadlik","بدون لحم خنزير|Bidun lahm khinzir","هل هذا حلال؟|Hal hatha halal?","غير حار من فضلك|Ghayr harr min fadlik","ماء من فضلك|Ma' min fadlik","لذيذ!|Lathith!","أين الحمام؟|Ayna al-hammam?","خذني إلى هنا من فضلك|Khudhni ila huna min fadlik","النجدة!|An-najda!"]],
+  tr: ["Turkish", "🇹🇷", "tr-TR", ["Merhaba","Teşekkür ederim","Evet","Hayır","Affedersiniz","Anlamıyorum","İngilizce biliyor musunuz?","Hoşça kalın","Bu ne kadar?","Çok pahalı","İndirim yapar mısınız?","Bundan bir tane lütfen","Hesap lütfen","Domuz eti olmasın lütfen","Bu helal mi?","Acısız lütfen","Su lütfen","Çok lezzetli!","Tuvalet nerede?","Beni buraya götürür müsünüz?","İmdat!"]],
+  es: ["Spanish", "🇪🇸", "es-ES", ["Hola","Gracias","Sí","No","Perdón","No entiendo","¿Habla inglés?","Adiós","¿Cuánto cuesta esto?","Muy caro","¿Me hace un descuento?","Uno de estos, por favor","La cuenta, por favor","Sin cerdo, por favor","¿Esto es halal?","No picante, por favor","Agua, por favor","¡Delicioso!","¿Dónde está el baño?","Lléveme aquí, por favor","¡Ayuda!"]],
+  fr: ["French", "🇫🇷", "fr-FR", ["Bonjour","Merci","Oui","Non","Excusez-moi","Je ne comprends pas","Parlez-vous anglais ?","Au revoir","C'est combien ?","Trop cher","Vous pouvez faire une réduction ?","Un comme ça, s'il vous plaît","L'addition, s'il vous plaît","Sans porc, s'il vous plaît","C'est halal ?","Pas épicé, s'il vous plaît","De l'eau, s'il vous plaît","Délicieux !","Où sont les toilettes ?","Emmenez-moi ici, s'il vous plaît","Au secours !"]],
+  de: ["German", "🇩🇪", "de-DE", ["Hallo","Danke","Ja","Nein","Entschuldigung","Ich verstehe nicht","Sprechen Sie Englisch?","Auf Wiedersehen","Wie viel kostet das?","Zu teuer","Geht da noch etwas am Preis?","Eins davon, bitte","Die Rechnung, bitte","Ohne Schweinefleisch, bitte","Ist das halal?","Nicht scharf, bitte","Wasser, bitte","Lecker!","Wo ist die Toilette?","Bringen Sie mich bitte hierhin","Hilfe!"]],
+};
+const CUR_LANG = { JPY: "ja", KRW: "ko", THB: "th", CNY: "zh", TWD: "zh", HKD: "yue", MOP: "yue", VND: "vi", PHP: "tl", KHR: "km", INR: "hi", AED: "ar", SAR: "ar", QAR: "ar", EGP: "ar", MAD: "ar", TRY: "tr", MXN: "es", EUR: "fr" };
+const CUR_FLAG = { JPY: "🇯🇵", KRW: "🇰🇷", THB: "🇹🇭", CNY: "🇨🇳", TWD: "🇹🇼", HKD: "🇭🇰", MOP: "🇲🇴", VND: "🇻🇳", PHP: "🇵🇭", KHR: "🇰🇭", INR: "🇮🇳", IDR: "🇮🇩", SGD: "🇸🇬", AUD: "🇦🇺", NZD: "🇳🇿", GBP: "🇬🇧", USD: "🇺🇸", EUR: "🇪🇺", AED: "🇦🇪", SAR: "🇸🇦", QAR: "🇶🇦", TRY: "🇹🇷", LAK: "🇱🇦", MMK: "🇲🇲", BND: "🇧🇳", LKR: "🇱🇰", NPR: "🇳🇵", MVR: "🇲🇻", CAD: "🇨🇦", CHF: "🇨🇭", EGP: "🇪🇬", MAD: "🇲🇦", ZAR: "🇿🇦", PKR: "🇵🇰", BDT: "🇧🇩", MXN: "🇲🇽", BRL: "🇧🇷" };
+let phrLang = localStorage.getItem("phrLang") || "";
+function phrCur(){ return phrLang || CUR_LANG[S.cur] || "ja"; }
+function speak(text, lang){ try { if (!("speechSynthesis" in window)) return toast("No voice on this device"); speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = .9; speechSynthesis.speak(u); } catch (e) {} }
+function renderPhr(){ const L = phrCur(), lang = PH[L]; if (!lang) return;
+  $("#phrLangs").innerHTML = Object.entries(PH).map(([k, v]) => `<span class="chip${k === L ? " on" : ""}" data-l="${k}">${v[1]} ${v[0]}</span>`).join("");
+  let i = 0; const rows = [];
+  for (const [cat, ...items] of PH_EN) { rows.push(`<div class="cat">${cat}</div>`); for (const en of items) { const idx = PH_ORDER.indexOf(en), [nat, rom = ""] = lang[3][idx].split("|"); rows.push(`<div class="ph" data-i="${idx}"><div class="en">${esc(en)}</div><div class="nat">${esc(nat)}${rom ? `<small>${esc(rom)}</small>` : ""}</div><button class="say" data-say="${idx}" title="Say it">🔊</button></div>`); } }
+  $("#phrList").innerHTML = rows.join(""); }
+$("#phrLangs").onclick = e => { const c = e.target.closest("[data-l]"); if (!c) return; phrLang = c.dataset.l; localStorage.setItem("phrLang", phrLang); renderPhr(); };
+$("#phrList").onclick = e => { const L = phrCur(), lang = PH[L]; const sb = e.target.closest("[data-say]"); if (sb) { const [nat] = lang[3][+sb.dataset.say].split("|"); return speak(nat, lang[2]); }
+  const row = e.target.closest("[data-i]"); if (!row) return; const i = +row.dataset.i, [nat, rom = ""] = lang[3][i].split("|");
+  $("#bigNat").textContent = nat; $("#bigRom").textContent = rom; $("#bigEn").textContent = PH_ORDER[i]; $("#big").classList.add("open"); $("#big").dataset.i = i; };
+$("#big").onclick = e => { if (e.target.closest("#bigSay")) { const lang = PH[phrCur()]; const [nat] = lang[3][+$("#big").dataset.i].split("|"); return speak(nat, lang[2]); } $("#big").classList.remove("open"); };
+
 async function findMe(){ if (!navigator.geolocation) return toast("No GPS on this device"); $("#nearGo").disabled = true; $("#nearBody").textContent = "Locating…";
   navigator.geolocation.getCurrentPosition(async pos => { const lat = +pos.coords.latitude.toFixed(5), lon = +pos.coords.longitude.toFixed(5); here = { lat, lon, city: "", country: "", cc: "" };
     await applyPlace(lat, lon);
