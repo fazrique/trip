@@ -23,12 +23,13 @@
   h1{font-size:24px;margin:0;display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-weight:800;letter-spacing:-.02em}h1 input{font:inherit;font-weight:800;font-size:24px;letter-spacing:-.02em;background:transparent;border:0;color:#fff;width:100%;padding:0;outline:0}h1 input::placeholder{color:rgba(255,255,255,.7)}
   .sub{color:rgba(255,255,255,.9);font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.sub input{font:inherit;font-size:13px;font-weight:600;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);color:#fff;padding:5px 9px;border-radius:999px;color-scheme:dark}
   .sub #days{font-weight:600}.sub #sync{margin-left:auto;font-weight:700;background:rgba(0,0,0,.18);padding:3px 9px;border-radius:999px;font-size:12px;color:#fff!important}
-  .tabs{display:flex;gap:4px;margin:14px 0 0;padding:4px;border-radius:16px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(10px);box-shadow:var(--sh)}
+  .tabbar{position:sticky;top:0;z-index:30;max-width:600px;margin:0 auto;padding:10px 14px 6px}.tabbar::before{content:"";position:absolute;inset:0 0 -10px;background:linear-gradient(var(--bg) 55%,transparent);z-index:-1;pointer-events:none}
+  .tabs{display:flex;gap:4px;margin:0;padding:4px;border-radius:16px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(10px);box-shadow:var(--sh)}
   .tabs button{flex:1;background:none;border:0;border-radius:12px;color:var(--mut);padding:9px 0 8px;font:inherit;font-weight:600;font-size:12.5px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:.18s;cursor:pointer}
   .tabs button::before{font-size:18px;line-height:1;filter:grayscale(1);opacity:.75;transition:.18s}
   .tabs button[data-t=people]::before{content:"👥"}.tabs button[data-t=plan]::before{content:"🗺️"}.tabs button[data-t=money]::before{content:"💸"}.tabs button[data-t=pack]::before{content:"🎒"}.tabs button[data-t=ask]::before{content:"✨"}
   .tabs button.on{color:var(--txt);background:var(--accA);box-shadow:inset 0 0 0 1px rgba(255,122,89,.35)}.tabs button.on::before{filter:none;opacity:1;transform:translateY(-1px)}
-  main{max-width:600px;margin:0 auto;padding:14px 14px 110px}
+  main{max-width:600px;margin:0 auto;padding:6px 14px 110px}
   section{animation:fade .25s ease}@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   h2{font-size:11.5px;color:var(--mut);margin:18px 2px 8px;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:var(--sh)}
@@ -90,8 +91,8 @@
 <header>
   <div class="hero"><div class="top"><button class="menu" id="menu" title="My trips">☰</button><h1><input id="name" placeholder="Name your trip…" autocomplete="off"></h1></div>
   <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span id="sync" class="small"></span></div></div>
-  <div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button><button data-t="ask">Ask</button></div>
 </header>
+<nav class="tabbar"><div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button><button data-t="ask">Ask</button></div></nav>
 <main>
   <section id="tab-people" hidden>
     <div class="card"><div class="row"><input id="pName" placeholder="Name"><button class="p" id="pAdd">Add</button></div><div class="chips" id="people" style="margin-top:10px"></div><p class="mut small" id="meHint" style="margin:8px 0 0">Tap your own name so this phone knows who you are. ✕ removes someone.</p></div>
@@ -304,7 +305,7 @@ function render(local = true){
 let toastT = null; const toast = (t, undo) => { const el = $("#toast"); clearTimeout(toastT); el.innerHTML = esc(t) + (undo ? '<button id="undoBtn">Undo</button>' : ""); el.classList.add("show"); if (undo) $("#undoBtn").onclick = () => { undo(); el.classList.remove("show"); }; toastT = setTimeout(() => el.classList.remove("show"), undo ? 6000 : 1500); };
 const snap = () => JSON.stringify({ stops: S.stops, expenses: S.expenses, pack: S.pack, people: S.people, budget: S.budget });
 const undoTo = (snapshot, msg) => toast(msg, () => { Object.assign(S, JSON.parse(snapshot)); logIt("undid a removal"); render(); });
-document.querySelector(".tabs").onclick = e => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); } };
+document.querySelector(".tabs").onclick = e => { if (e.target.dataset.t) { tab = e.target.dataset.t; render(); const nav = document.querySelector(".tabbar"); if (scrollY > nav.offsetTop) scrollTo(0, nav.offsetTop); } };
 $("#name").oninput = e => { S.name = e.target.value; changed(); }; $("#from").onchange = e => { S.from = e.target.value; if (!S.to || S.to < S.from) S.to = S.from; render(); }; $("#to").onchange = e => { S.to = e.target.value; render(); };
 const addPerson = () => { const n = $("#pName").value.trim(); if (!n || S.people.includes(n)) return; S.people.push(n); if (!me) { me = n; localStorage.setItem("me", me); } logIt(`added ${n} to the group`); $("#pName").value = ""; render(); };
 $("#pAdd").onclick = addPerson; $("#pName").onkeydown = e => { if (e.key === "Enter") addPerson(); };
