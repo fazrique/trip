@@ -85,6 +85,9 @@
   .prog{margin-top:8px;font-size:12.5px;font-weight:600;background:rgba(0,0,0,.16);border-radius:10px;padding:6px 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}.prog span+span::before{content:"·";margin-right:6px;opacity:.7}.prog:empty{display:none}
   .next{display:flex;align-items:center;gap:8px;background:var(--accA);border:1px solid rgba(255,122,89,.3);border-radius:12px;padding:8px 10px;margin:0 0 8px;font-size:13.5px}.next b{color:var(--acc)}.next .in{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}
   .card.day.past{opacity:.75;padding:10px 14px}.card.day.past h3{margin:0;cursor:pointer}.card.day.past h3 span::after{content:" ▸";opacity:.6}.card.day.past.open{opacity:1;padding:14px}.card.day.past.open h3{margin-bottom:8px}.card.day.past.open h3 span::after{content:" ▾"}
+  .pin{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.3)}.pin.me{background:linear-gradient(135deg,#34d399,#10b981)}.pin.old{filter:grayscale(.8);opacity:.75}.pin.meet{background:#fbbf24;color:#111;font-size:16px;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}.pin.meet span{transform:rotate(45deg)}
+  .wrow{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}.wrow:first-child{border-top:0}.wrow small{color:var(--mut);display:block;font-size:12px}.wrow a{text-decoration:none;font-size:13px;font-weight:600;color:var(--acc)}
+  #whereMap .leaflet-control-attribution{font-size:9px}
   .stop,.exp,.pack label{touch-action:pan-y;position:relative;will-change:transform}.sw-l{background:linear-gradient(90deg,transparent,rgba(251,113,133,.18))}.sw-r{background:linear-gradient(90deg,rgba(52,211,153,.18),transparent)}
   .swhint{position:absolute;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;pointer-events:none;opacity:0}.swhint.l{right:-70px;color:var(--bad)}.swhint.r{left:-70px;color:var(--ok)}
   .sh{display:flex;align-items:center;gap:8px;margin-top:6px}.sh span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}.sh input{width:120px;text-align:right}.sh small{color:var(--mut);width:70px;text-align:right;font-variant-numeric:tabular-nums}
@@ -106,6 +109,13 @@
 <main>
   <section id="tab-people" hidden>
     <div class="card"><div class="row"><input id="pName" placeholder="Name"><button class="p" id="pAdd">Add</button></div><div class="chips" id="people" style="margin-top:10px"></div><p class="mut small" id="meHint" style="margin:8px 0 0">Tap your own name so this phone knows who you are. ✕ removes someone.</p></div>
+    <div class="card" id="whereCard"><div class="row" style="justify-content:space-between;align-items:center"><b>📍 Where's everyone</b><button class="ghost small" id="whereToggle">Show map</button></div>
+      <div id="whereBody" hidden>
+        <p class="mut small" style="margin:6px 0 8px" id="whereHint">Share your spot so the group can find you. Updates only while this app is open on screen.</p>
+        <div class="row" style="flex-wrap:wrap;gap:6px"><button class="p small" id="whereShare">Share my spot</button><button class="ghost small" id="whereMeet">📌 Meet here</button><button class="ghost small" id="whereMeetClear" hidden>Clear meet point</button><span class="mut small" id="whereStatus"></span></div>
+        <div id="whereMap" style="height:260px;border-radius:14px;margin-top:10px;overflow:hidden;background:var(--bg2)"></div>
+        <div id="whereList" style="margin-top:8px"></div>
+      </div></div>
   </section>
 
   <section id="tab-plan">
@@ -575,6 +585,43 @@ async function ask(q){
 }
 $("#askLog").onclick = e => { const act = e.target.dataset.act; if (!act) return; const card = e.target.closest("[data-plan]"); const plan = card && askPlans[card.dataset.plan]; if (!plan) return;
   const done = applyPlan(plan, act); if (done || act === "cancel") { card.remove(); delete askPlans[card.dataset.plan]; if (act !== "cancel") { const h = askHist(); h.push({ role: "assistant", content: act === "append" ? "Added those stops to your plan." : "Plan updated." }); askSave(h); renderAsk(); } } };
+// ---------- where's everyone (live pins, shared through the sync server; never stored in the trip itself) ----------
+let whereOpen = false, whereLoc = { people: {}, meet: null }, whereWatch = null, whereLastPush = 0, whereT = null, whereMap = null, whereLayer = null, whereLib = null, mySpot = null;
+const dist = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dl = r(b.lat - a.lat), dn = r(b.lon - a.lon), h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const distTxt = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+const initials = n => n.trim().split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase();
+function loadLeaflet(){ if (whereLib) return whereLib; whereLib = new Promise((ok, bad) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(l); const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; sc.onload = ok; sc.onerror = () => { whereLib = null; bad(new Error("map failed to load")); }; document.head.appendChild(sc); }); return whereLib; }
+async function whereFetch(){ if (!API || !code) return; try { const r = await fetch(`${API}/t/${code}/loc`); if (r.ok) { whereLoc = await r.json(); renderWhere(); } } catch (e) {} }
+async function wherePut(body){ if (!API || !code) return toast("Live sync is off"); try { const r = await fetch(`${API}/t/${code}/loc`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: me, ...body }) }); if (r.ok) { whereLoc = await r.json(); renderWhere(); } } catch (e) { $("#whereStatus").textContent = "offline"; } }
+function whereTick(){ clearTimeout(whereT); if (!whereOpen) return; whereFetch(); whereT = setTimeout(whereTick, 20000); }
+function shareStart(){ if (!me || !S.people.includes(me)) return toast("Tap your name above first"); if (!navigator.geolocation) return toast("No GPS on this device");
+  $("#whereStatus").textContent = "locating…";
+  whereWatch = navigator.geolocation.watchPosition(pos => { mySpot = { lat: +pos.coords.latitude.toFixed(5), lon: +pos.coords.longitude.toFixed(5), acc: Math.round(pos.coords.accuracy || 0) }; $("#whereStatus").textContent = "sharing live";
+      const prev = whereLoc.people[me], moved = !prev || dist(prev, mySpot) > 25; if (moved || Date.now() - whereLastPush > 60000) { whereLastPush = Date.now(); wherePut(mySpot); } else renderWhere(); },
+    err => { shareStop(false); $("#whereStatus").textContent = err.code === 1 ? "location blocked — allow it in browser settings" : "GPS unavailable, try outdoors"; }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  $("#whereShare").textContent = "Stop sharing"; $("#whereShare").classList.remove("p"); }
+function shareStop(tell = true){ if (whereWatch != null) navigator.geolocation.clearWatch(whereWatch); whereWatch = null; $("#whereShare").textContent = "Share my spot"; $("#whereShare").classList.add("p"); $("#whereStatus").textContent = ""; if (tell && me) wherePut({ stop: 1 }); }
+function renderWhere(){ if (!whereOpen) return; const now = Date.now(), ppl = Object.entries(whereLoc.people || {}).sort((a, b) => b[1].at - a[1].at), meet = whereLoc.meet, from = mySpot || (me && whereLoc.people[me]);
+  $("#whereMeetClear").hidden = !meet;
+  const dir = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking${from ? `&origin=${from.lat},${from.lon}` : ""}`;
+  $("#whereList").innerHTML = (meet ? `<div class="wrow" style="background:rgba(251,191,36,.12);border-radius:10px;padding:8px 10px;margin-bottom:4px"><div><b>📌 Meet: ${esc(meet.label || "here")}</b><small>set by ${esc(meet.by || "someone")} · ${esc(ago(meet.at))}${from ? ` · ${distTxt(dist(from, meet))} from you` : ""}</small></div><a href="${dir(meet)}" target="_blank" rel="noopener">Go ›</a></div>` : "")
+    + (ppl.map(([n, p]) => { const old = now - p.at > 15 * 60000; return `<div class="wrow"><div><b>${esc(n)}${n === me ? " (you)" : ""}</b><small>${old ? "⚠ " : ""}${esc(ago(p.at))}${p.acc > 60 ? ` · ±${p.acc} m` : ""}${from && n !== me ? ` · ${distTxt(dist(from, p))} away` : ""}</small></div>${n !== me ? `<a href="${dir(p)}" target="_blank" rel="noopener">Walk ›</a>` : ""}</div>`; }).join("") || `<p class="mut small" style="margin:6px 0 0">Nobody is sharing yet.${me ? "" : " Tap your name above, then Share my spot."}</p>`);
+  if (!whereMap) return; whereLayer.clearLayers(); const pts = [];
+  const mk = (p, html, cls) => { whereLayer.addLayer(window.L.marker([p.lat, p.lon], { icon: window.L.divIcon({ className: "", html: `<div class="pin ${cls}">${html}</div>`, iconSize: [30, 30], iconAnchor: [15, cls === "meet" ? 30 : 15] }) })); pts.push([p.lat, p.lon]); };
+  for (const [n, p] of ppl) mk(p, esc(initials(n)), (n === me ? "me" : "") + (now - p.at > 15 * 60000 ? " old" : ""));
+  if (meet) mk(meet, "<span>📌</span>", "meet");
+  if (pts.length) { if (pts.length === 1) whereMap.setView(pts[0], Math.max(whereMap.getZoom(), 16)); else whereMap.fitBounds(pts, { padding: [30, 30], maxZoom: 17 }); } }
+async function whereShow(){ whereOpen = !whereOpen; $("#whereBody").hidden = !whereOpen; $("#whereToggle").textContent = whereOpen ? "Hide" : "Show map"; if (!whereOpen) { clearTimeout(whereT); return; }
+  whereTick();
+  if (!whereMap) { try { await loadLeaflet(); const L = window.L; whereMap = L.map("whereMap", { zoomControl: false, attributionControl: true }).setView([3.14, 101.69], 11); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(whereMap); whereLayer = L.layerGroup().addTo(whereMap);
+      whereMap.on("contextmenu", e => { if (!me) return toast("Tap your name first"); const label = prompt("Meet point name (e.g. Hachiko statue)", ""); if (label === null) return; wherePut({ meet: { lat: e.latlng.lat, lon: e.latlng.lng, label } }); });
+      renderWhere(); } catch (e) { $("#whereMap").innerHTML = `<p class="mut small" style="padding:12px">Map couldn't load (offline?). The list below still works.</p>`; } }
+  else setTimeout(() => whereMap.invalidateSize(), 50); }
+$("#whereToggle").onclick = whereShow;
+$("#whereShare").onclick = () => whereWatch != null ? shareStop() : shareStart();
+$("#whereMeet").onclick = () => { if (!me || !S.people.includes(me)) return toast("Tap your name above first"); const spot = mySpot || whereLoc.people[me]; if (!spot) return toast("Share your spot first — or long-press the map to drop a meet point"); const label = prompt("Meet point name (e.g. Hachiko statue)", ""); if (label === null) return; wherePut({ meet: { lat: spot.lat, lon: spot.lon, label } }); };
+$("#whereMeetClear").onclick = () => wherePut({ meet: null });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && whereOpen) whereTick(); });
 // ---------- near me (GPS → reverse geocode → maps links, currency, AI) ----------
 let here = null;
 const mapsNear = (what, la, lo) => `https://www.google.com/maps/search/${encodeURIComponent(what)}/@${la},${lo},16z`;
