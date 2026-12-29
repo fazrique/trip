@@ -195,7 +195,7 @@
         <div id="whereList" style="margin-top:8px"></div>
       </div></div>
     <h2>Around you</h2>
-    <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Food, cafes, toilets, ATMs and shops around you on a map right here, plus the local currency.</div></div>
+    <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button><button class="ghost small" id="nearClose" hidden title="Close">✕</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Food, cafes, toilets, ATMs and shops around you on a map right here, plus the local currency.</div></div>
     <div class="card" id="transitCard"><div class="ch"><span class="ic">🚇</span><b>Get around</b><button class="ghost small" id="transitGo" style="margin-left:auto">Stations near me</button></div>
       <div id="transitBody" class="mut small">Nearest train, metro, tram and bus stops with their lines, and routes drawn right here — walk, cycle or transit. All open data, no account.</div>
       <div class="row" style="gap:6px;margin-top:10px"><input id="transitTo" placeholder="Where to? (place or address)" style="flex:1;min-width:0"><button class="small" id="transitDir">Route</button></div>
@@ -803,8 +803,11 @@ setTimeout(async () => { try { if (!navigator.permissions || !navigator.geolocat
   navigator.geolocation.getCurrentPosition(pos => applyPlace(+pos.coords.latitude.toFixed(5), +pos.coords.longitude.toFixed(5)), () => {}, { maximumAge: 600000, timeout: 10000 }); } catch (e) {} }, 2000);
 // what's around, from OpenStreetMap (Overpass) — a list and a map right here, Walk draws the way in Get around
 const NEAR_Q = { food: ["🍜 Food", 'nwr(around:700,LAT,LON)[amenity~"^(restaurant|fast_food|food_court)$"]', "Food"], cafe: ["☕ Cafe", "nwr(around:700,LAT,LON)[amenity=cafe]", "Cafe"], toilet: ["🚻 Toilet", "nwr(around:600,LAT,LON)[amenity=toilets]", "Toilet"], conv: ["🏪 Convenience", "nwr(around:700,LAT,LON)[shop=convenience]", "Convenience store"], atm: ["🏧 ATM", 'nwr(around:700,LAT,LON)[amenity~"^(atm|bank)$"]', "ATM"], pharmacy: ["💊 Pharmacy", 'nwr(around:900,LAT,LON)[amenity~"^(pharmacy|chemist)$"]', "Pharmacy"], market: ["🛒 Supermarket", "nwr(around:900,LAT,LON)[shop=supermarket]", "Supermarket"] };
-let nearKind = "", nearList = [], nearMap = null, nearLayer = null;
-function renderNear(){ if (!here) return; const { city, country } = here; const nowS = new Date().toLocaleTimeString("en-MY", { hour: "2-digit", minute: "2-digit" });
+let nearKind = "", nearList = [], nearMap = null, nearLayer = null, nearMapEl = null;
+const NEAR_INTRO = "Uses your phone GPS. Food, cafes, toilets, ATMs and shops around you on a map right here, plus the local currency.";
+function nearClose(){ nearKind = ""; nearList = []; if (nearMap) { try { nearMap.remove(); } catch (e) {} nearMap = null; nearLayer = null; nearMapEl = null; }
+  $("#nearBody").innerHTML = NEAR_INTRO; $("#nearClose").hidden = true; $("#nearGo").textContent = "Find me"; }
+function renderNear(){ if (!here) return; $("#nearClose").hidden = false; const { city, country } = here; const nowS = new Date().toLocaleTimeString("en-MY", { hour: "2-digit", minute: "2-digit" });
   $("#nearBody").innerHTML = `<div style="color:var(--txt)"><b>${esc([city, country].filter(Boolean).join(", ") || "Unknown place")}</b> · ${nowS}${S.cur && rate() ? ` · RM 1 ≈ ${esc(localIn(rate(), S.cur))}` : ""}</div><div class="chips" style="margin-top:6px">${Object.entries(NEAR_Q).map(([k, v]) => `<span class="chip${nearKind === k ? " on" : ""}" data-nq="${k}">${v[0]}</span>`).join("")}<span class="chip" data-nq="station">🚇 Station</span></div><div id="nearList" style="margin-top:8px"></div><div id="nearMap"></div><div class="row" style="margin-top:8px"><button class="p small" id="nearAi">✨ What should I do nearby?</button></div>`;
   if (nearKind) renderNearList(); }
 async function nearFind(kind){ if (!here) return; nearKind = kind; renderNear(); const el = $("#nearList"); el.innerHTML = '<span class="mut small">Looking around…</span>'; const [, q, label] = NEAR_Q[kind], p = { lat: here.lat, lon: here.lon };
@@ -814,7 +817,8 @@ async function nearFind(kind){ if (!here) return; nearKind = kind; renderNear();
 function renderNearList(){ const el = $("#nearList"); if (!el) return; const label = NEAR_Q[nearKind]?.[2] || "";
   el.innerHTML = nearList.length ? nearList.map((x, i) => `<div class="st-line"><span class="ic2">${i + 1}</span><div><b>${esc(x.name)}</b><small>${distTxt(x.d)} · ~${Math.max(1, Math.round(x.d / 80))} min walk${x.sub ? " · " + esc(x.sub) : ""}</small></div><a class="ghost small go" href="#" data-rt="${x.lat},${x.lon}" data-name="${esc(x.name)}">Walk</a></div>`).join("") : `<span class="mut small">No ${label.toLowerCase()} in the map data within a short walk. Try another type, or ask ✨ below.</span>`;
   nearDraw(); }
-async function nearDraw(){ try { await loadLeaflet(); } catch (e) { return; } const L = window.L; if (!nearMap) { nearMap = L.map("nearMap", { zoomControl: false }).setView([here.lat, here.lon], 15); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(nearMap); nearLayer = L.layerGroup().addTo(nearMap); } nearLayer.clearLayers();
+async function nearDraw(){ try { await loadLeaflet(); } catch (e) { return; } const L = window.L; if (nearMap && nearMapEl !== $("#nearMap")) { try { nearMap.remove(); } catch (e) {} nearMap = null; }   // the card re-rendered under it: start a fresh map on the new div
+  if (!nearMap) { nearMapEl = $("#nearMap"); nearMap = L.map("nearMap", { zoomControl: false }).setView([here.lat, here.lon], 15); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(nearMap); nearLayer = L.layerGroup().addTo(nearMap); } nearLayer.clearLayers();
   const pin = (ll, html, cls = "") => L.marker(ll, { icon: L.divIcon({ className: "", html: `<div class="pin ${cls}">${html}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) });
   nearLayer.addLayer(pin([here.lat, here.lon], "me", "me")); nearList.forEach((x, i) => nearLayer.addLayer(pin([x.lat, x.lon], String(i + 1))));
   const all = [[here.lat, here.lon], ...nearList.map(x => [x.lat, x.lon])]; if (all.length > 1) nearMap.fitBounds(all, { padding: [24, 24], maxZoom: 17 }); else nearMap.setView(all[0], 16); setTimeout(() => nearMap.invalidateSize(), 50); }
@@ -1007,12 +1011,13 @@ async function findMe(){ if (!navigator.geolocation) return toast("No GPS on thi
     await applyPlace(lat, lon);
     $("#nearGo").disabled = false; $("#nearGo").textContent = "Refresh"; renderNear(); await loadFx(); renderNear(); render(false);
   }, err => { $("#nearGo").disabled = false; $("#nearBody").textContent = err.code === 1 ? "Location blocked. Allow location for this site in your browser settings, then try again." : "Couldn't get your location. Try again outdoors or with Wi-Fi on."; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); }
-$("#nearGo").onclick = findMe;
+$("#nearGo").onclick = findMe; $("#nearClose").onclick = nearClose;
 $("#whereList").onclick = e => { const a = e.target.closest("[data-rt]"); if (!a) return; e.preventDefault(); const [lat, lon] = a.dataset.rt.split(",").map(Number); walkTo(lat, lon, a.dataset.name); };
 $("#near").onclick = e => { const nq = e.target.closest("[data-nq]"); if (nq && here) { if (nq.dataset.nq === "station") { $("#transitCard").scrollIntoView({ behavior: "smooth", block: "start" }); return transitFind(); } return nearFind(nq.dataset.nq); }
   const a = e.target.closest("[data-rt]"); if (a) { e.preventDefault(); const [lat, lon] = a.dataset.rt.split(",").map(Number); return walkTo(lat, lon, a.dataset.name); }
   if (e.target.id !== "nearAi" || !here) return; const todayISO = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), hhmm = new Date().toTimeString().slice(0, 5);
   const next = S.stops.filter(x => x.day === todayISO && (x.time || "99") >= hhmm).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"))[0];
+  tab = "ask"; render(false); window.scrollTo({ top: 0, behavior: "smooth" });                            // the answer lives in the Ask tab, so go there
   ask(`I'm at ${[here.city, here.country].filter(Boolean).join(", ") || `${here.lat}, ${here.lon}`} right now, local time ${hhmm}.${next ? ` My next planned stop is ${next.name} at ${next.time || "no fixed time"}.` : " Nothing else planned today."} What can I do, see or eat near here in the meantime? Give 3-5 concrete nearby ideas with rough walking distance and cost${S.cur ? ` in ${S.cur} and RM` : ""}.`); };
 $("#askGo").onclick = () => ask($("#askQ").value); $("#askQ").onkeydown = e => { if (e.key === "Enter") ask($("#askQ").value); };
 $("#askSugg").onclick = e => { if (e.target.dataset.q) ask(e.target.dataset.q); };
