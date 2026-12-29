@@ -313,3 +313,28 @@ test("breadcrumb trail: fixes while sharing become today's route, drawn on the m
   await page.reload(); await page.click("[data-t=gps]");                                        // survives reload
   await expect(page.locator("#trailBody")).toContainText("points");
 });
+
+test("undo: removing a stop, a person or today's route shows an Undo toast that restores it", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  page.on("dialog", d => d.dismiss());                                                          // no confirm() dialogs any more — a dismissed one would make the steps below fail
+  await page.click("[data-t=plan]");
+  await page.fill("#sName", "Shibuya Sky"); await page.click("#sAdd");
+  await page.locator("[data-sdel]").first().click();
+  await expect(page.locator("#plan .stop:not(.bkline)")).toHaveCount(0);
+  await expect(page.locator("#toast")).toContainText("Shibuya Sky removed");
+  await page.click("#undoBtn");
+  await expect(page.locator("#plan .stop:not(.bkline)")).toHaveCount(1);
+  await page.click("[data-t=people]");
+  await page.locator("#people .chip .x").last().click();
+  await expect(page.locator("#people .chip")).toHaveCount(1);
+  await page.click("#undoBtn");
+  await expect(page.locator("#people .chip")).toHaveCount(2);
+  const today = new Date().toISOString().slice(0, 10);
+  await page.evaluate(k => localStorage.setItem("trail", JSON.stringify({ [k]: [[35.66, 139.70, Date.now() - 60000], [35.665, 139.70, Date.now()]] })), today);
+  await page.reload(); await page.click("[data-t=gps]");
+  await expect(page.locator("#trailBody")).toContainText("points");
+  await page.click("#trailClear");
+  await expect(page.locator("#trailBody")).toContainText("No route yet today");
+  await page.click("#undoBtn");
+  await expect(page.locator("#trailBody")).toContainText("points");
+});
