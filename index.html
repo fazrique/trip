@@ -109,6 +109,8 @@
   .card{transition:border-color .2s,transform .2s}.card:has(input:focus){border-color:var(--line2)}
   .tabs button.on{animation:pop .22s ease}@keyframes pop{0%{transform:scale(.96)}60%{transform:scale(1.02)}100%{transform:none}}
   .sub .flag{font-size:16px;line-height:1}
+  .trail-stat{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}.trail-stat div b{display:block;font-size:20px;letter-spacing:-.02em}.trail-stat div small{color:var(--mut);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em}
+  .pin.trail{width:14px;height:14px;border-width:2px;font-size:0}.pin.trail.end{background:var(--acc)}
   .empty{text-align:center;padding:16px 8px 10px;color:var(--mut)}.empty .ic{font-size:36px;display:block;margin-bottom:6px;line-height:1}.empty b{display:block;color:var(--txt);font-size:15px;margin-bottom:3px;letter-spacing:-.01em}.empty p{margin:0;font-size:13px;line-height:1.5}.empty .acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:12px}.empty .acts button{padding:8px 14px;font-size:13.5px}
   html{overscroll-behavior-y:contain}
   .ptr{position:fixed;top:0;left:50%;z-index:45;transform:translate(-50%,calc(var(--dy,0px) - 48px));transition:transform .18s,opacity .18s;opacity:0;pointer-events:none;display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line2);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:var(--sh);color:var(--mut)}.ptr.show{opacity:1}.ptr i{display:inline-block;font-style:normal;transition:transform .2s}.ptr.ready{color:var(--txt);border-color:var(--acc)}.ptr.ready i{transform:rotate(180deg)}.ptr.busy i{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -184,6 +186,10 @@
     <h2>Around you</h2>
     <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Shows food, toilets, ATMs around you and sets the local currency.</div></div>
     <h2>Moving</h2>
+    <div class="card" id="trailCard"><div class="ch"><span class="ic">🧵</span><b>Today's route</b><span class="mut small" id="trailMeta" style="margin-left:auto"></span></div>
+      <div class="chips" id="trailDays"></div>
+      <div id="trailBody"></div>
+      <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="ghost small" id="trailShow">Show on map</button><button class="ghost small" id="trailClear">Clear this day</button></div></div>
     <div class="card" id="walkCard"><div class="ch"><span class="ic">🚶</span><b>Walk &amp; Treat</b><span class="mut small" id="walkRate" style="margin-left:auto"></span></div>
       <div id="walkBody" style="margin-top:6px"></div>
       <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><input id="walkSteps" inputmode="numeric" placeholder="Steps from your phone's health app" style="flex:1;min-width:150px"><button class="ghost" id="walkSet">Set</button><button class="p" id="walkTreat">🍦 Log the treat</button></div>
@@ -391,7 +397,7 @@ function render(local = true){
   const b = balances(); $("#balances").innerHTML = S.people.map(p => `<div class="bal"><span>${esc(p)}</span><span class="${b[p] > 0.005 ? "pos" : b[p] < -0.005 ? "neg" : "mut"}">${b[p] > 0.005 ? "gets back " : b[p] < -0.005 ? "owes " : ""}${rmx(Math.abs(b[p]))}</span></div>`).join("") || empty("⚖️", "Nothing to balance yet", "Add the group on the People tab and expenses will split automatically.", '<button class="ghost" data-act="people">Add people</button>');
   renderCur();
   const st = settle(); $("#settle").innerHTML = st.length ? st.map(([a, c, v]) => `<div class="settle"><span>${esc(a)} → ${esc(c)}</span><b>${rmx(v)}</b></div>`).join("") + `<p class="mut small" style="margin:6px 0 0">${st.length} transfer${st.length > 1 ? "s" : ""} and everyone is square.</p>` : empty("🎉", "All square", S.expenses.length ? "Nobody owes anyone. Enjoy." : "Settle-up shows up here once there are expenses.");
-  renderWalk();
+  renderWalk(); renderTrail();
   // pack
   const done = S.pack.filter(k => k.done).length;
   const shown = S.pack.map((k, i) => ({ ...k, i })).filter(k => packFilter === "all" || !k.who || k.who === me);
@@ -707,7 +713,7 @@ async function wherePut(body){ if (!API || !code) return toast("Live sync is off
 function whereTick(){ clearTimeout(whereT); if (!whereOpen) return; whereFetch(); whereT = setTimeout(whereTick, 20000); }
 function shareStart(){ if (!me || !S.people.includes(me)) return toast("Tap your name above first"); if (!navigator.geolocation) return toast("No GPS on this device");
   $("#whereStatus").textContent = "locating…";
-  const onFix = pos => { mySpot = { lat: +pos.coords.latitude.toFixed(5), lon: +pos.coords.longitude.toFixed(5), acc: Math.round(pos.coords.accuracy || 0) }; $("#whereStatus").textContent = "sharing live"; walkPing(mySpot);
+  const onFix = pos => { mySpot = { lat: +pos.coords.latitude.toFixed(5), lon: +pos.coords.longitude.toFixed(5), acc: Math.round(pos.coords.accuracy || 0) }; $("#whereStatus").textContent = "sharing live"; walkPing(mySpot); trailAdd(mySpot);
       if (Date.now() - placeAt > 30 * 60000) applyPlace(mySpot.lat, mySpot.lon); const prev = whereLoc.people[me], moved = !prev || dist(prev, mySpot) > 25; if (moved || Date.now() - whereLastPush > 60000) { whereLastPush = Date.now(); wherePut(mySpot); } else renderWhere(); };
   whereWatch = navigator.geolocation.watchPosition(onFix,
     err => { if (err.code === 1) { shareStop(false); $("#whereStatus").textContent = "location blocked — allow it in browser settings"; } else $("#whereStatus").textContent = "GPS weak — still sharing, try near a window"; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
@@ -728,7 +734,7 @@ async function whereShow(){ whereOpen = !whereOpen; $("#whereBody").hidden = !wh
   whereTick();
   if (!whereMap) { try { await loadLeaflet(); const L = window.L; whereMap = L.map("whereMap", { zoomControl: false, attributionControl: true }).setView([3.14, 101.69], 11); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(whereMap); whereLayer = L.layerGroup().addTo(whereMap);
       whereMap.on("contextmenu", e => { if (!me) return toast("Tap your name first"); const label = prompt("Meet point name (e.g. Hachiko statue)", ""); if (label === null) return; wherePut({ meet: { lat: e.latlng.lat, lon: e.latlng.lng, label } }); });
-      renderWhere(); } catch (e) { $("#whereMap").innerHTML = `<p class="mut small" style="padding:12px">Map couldn't load (offline?). The list below still works.</p>`; } }
+      renderWhere(); drawTrail(); } catch (e) { $("#whereMap").innerHTML = `<p class="mut small" style="padding:12px">Map couldn't load (offline?). The list below still works.</p>`; } }
   else setTimeout(() => whereMap.invalidateSize(), 50); }
 $("#whereToggle").onclick = whereShow;
 $("#whereShare").onclick = () => whereWatch != null ? shareStop() : shareStart();
@@ -776,6 +782,31 @@ async function refreshAll(){ const v0 = version, t0 = Date.now();
   if (API && code) { try { await Promise.all([pull(), inboxFetch().catch(() => {}), whereFetch().catch(() => {}), loadFx().catch(() => {})]); } catch (e) {} }
   render(false); await new Promise(r => setTimeout(r, Math.max(0, 600 - (Date.now() - t0))));
   toast(!API || !code ? "Not shared yet — nothing to sync" : version > v0 ? "Updated from the group" : "Up to date"); }
+
+// ---------- Breadcrumb trail (today's route) ----------
+const TRAIL_MIN_M = 15, TRAIL_MAX_PTS = 3000, TRAIL_KEEP_DAYS = 14;
+const trailLoad = () => { try { return JSON.parse(localStorage.getItem("trail") || "{}"); } catch (e) { return {}; } };
+const trailSave = o => { const days = Object.keys(o).sort(); while (days.length > TRAIL_KEEP_DAYS) delete o[days.shift()]; localStorage.setItem("trail", JSON.stringify(o)); };
+let trailDay = null, trailShown = false, trailLayer = null;
+function trailAdd(p){ if ((p.acc || 0) > 60) return; const o = trailLoad(), k = todayKey(), a = o[k] = o[k] || []; const last = a[a.length - 1];
+  if (last && dist({ lat: last[0], lon: last[1] }, p) < TRAIL_MIN_M) return; a.push([p.lat, p.lon, Date.now()]); if (a.length > TRAIL_MAX_PTS) a.splice(0, a.length - TRAIL_MAX_PTS); trailSave(o); renderTrail(); if (trailShown && (trailDay || k) === k) drawTrail(); }
+function trailStats(a){ let m = 0; for (let i = 1; i < a.length; i++) m += dist({ lat: a[i - 1][0], lon: a[i - 1][1] }, { lat: a[i][0], lon: a[i][1] }); return { km: m / 1000, from: a.length ? a[0][2] : 0, to: a.length ? a[a.length - 1][2] : 0, n: a.length }; }
+const hm = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+function renderTrail(){ const el = $("#trailBody"); if (!el) return; const o = trailLoad(), k = todayKey(), days = Object.keys(o).filter(d => o[d].length).sort().reverse(); if (!days.includes(k)) days.unshift(k); if (!trailDay || !days.includes(trailDay)) trailDay = k;
+  $("#trailDays").innerHTML = days.length > 1 ? days.map(d => `<span class="chip${d === trailDay ? " on" : ""}" data-d="${d}">${d === k ? "Today" : new Date(d + "T12:00:00").toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</span>`).join("") : "";
+  $("#trailMeta").textContent = trailDay === k ? "records while sharing" : "";
+  const a = o[trailDay] || [], st = trailStats(a);
+  if (a.length < 2) { el.innerHTML = `<p class="mut small" style="margin:4px 0 0">${trailDay === k ? "No route yet today. Turn on <b>Share my spot</b> above and your path is drawn as you go — nothing leaves this phone." : "Nothing recorded that day."}</p>`; $("#trailShow").disabled = true; $("#trailClear").hidden = true; return; }
+  el.innerHTML = `<div class="trail-stat"><div><b>${st.km < 10 ? st.km.toFixed(1) : Math.round(st.km)} km</b><small>walked</small></div><div><b>${hm(st.from)}–${hm(st.to)}</b><small>${Math.max(1, Math.round((st.to - st.from) / 60000))} min</small></div><div><b>${st.n}</b><small>points</small></div></div>`;
+  $("#trailShow").disabled = false; $("#trailClear").hidden = false; $("#trailShow").textContent = trailShown ? "Hide route" : "Show on map"; }
+function drawTrail(){ if (!whereMap || !window.L) return; const L = window.L; if (!trailLayer) trailLayer = L.layerGroup().addTo(whereMap); trailLayer.clearLayers(); if (!trailShown) return;
+  const a = (trailLoad()[trailDay || todayKey()] || []); if (a.length < 2) return; const pts = a.map(q => [q[0], q[1]]);
+  trailLayer.addLayer(L.polyline(pts, { color: "#ff7a3d", weight: 4, opacity: .85, lineJoin: "round" }));
+  const pin = (ll, cls) => L.marker(ll, { icon: L.divIcon({ className: "", html: `<div class="pin trail ${cls}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) });
+  trailLayer.addLayer(pin(pts[0], "start")); trailLayer.addLayer(pin(pts[pts.length - 1], "end")); whereMap.fitBounds(pts, { padding: [30, 30], maxZoom: 17 }); }
+$("#trailDays").onclick = e => { const c = e.target.closest("[data-d]"); if (!c) return; trailDay = c.dataset.d; renderTrail(); if (trailShown) drawTrail(); };
+$("#trailShow").onclick = async () => { trailShown = !trailShown; if (trailShown && !whereOpen) await whereShow(); renderTrail(); drawTrail(); if (trailShown) $("#whereMap").scrollIntoView({ behavior: "smooth", block: "center" }); };
+$("#trailClear").onclick = () => { if (!confirm("Delete the recorded route for this day?")) return; const o = trailLoad(); delete o[trailDay || todayKey()]; trailSave(o); renderTrail(); drawTrail(); toast("Route cleared"); };
 
 // ---------- Phrasebook (offline) ----------
 const PH_EN = [
