@@ -196,7 +196,7 @@
       </div></div>
     <h2>Around you</h2>
     <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button><button class="ghost small" id="nearClose" hidden title="Close">✕</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Food, cafes, toilets, ATMs and shops around you on a map right here, plus the local currency.</div></div>
-    <div class="card" id="transitCard"><div class="ch"><span class="ic">🚇</span><b>Get around</b><button class="ghost small" id="transitGo" style="margin-left:auto">Stations near me</button></div>
+    <div class="card" id="transitCard"><div class="ch"><span class="ic">🚇</span><b>Get around</b><button class="ghost small" id="transitGo" style="margin-left:auto">Stations near me</button><button class="ghost small" id="transitClose" hidden title="Close">✕</button></div>
       <div id="transitBody" class="mut small">Nearest train, metro, tram and bus stops with their lines, and routes drawn right here — walk, cycle or transit. All open data, no account.</div>
       <div class="row" style="gap:6px;margin-top:10px"><input id="transitTo" placeholder="Where to? (place or address)" style="flex:1;min-width:0"><button class="small" id="transitDir">Route</button></div>
       <div class="row" id="rtFromRow" hidden style="gap:6px;margin-top:6px"><input id="transitFrom" placeholder="From (GPS is off — type a place)" style="flex:1;min-width:0"></div>
@@ -896,7 +896,9 @@ const ST_TYPES = { metro: ["🚇", "Metro"], train: ["🚆", "Train"], tram: ["�
 function stMode(g){ const t = g.tags, modes = [...g.lines.values()].map(l => l.mode); if (t.station === "subway" || t.subway === "yes" || t.railway === "subway_entrance" || modes.includes("subway")) return "metro"; if (t.railway === "tram_stop" || t.tram === "yes" || modes.includes("tram")) return "tram"; if (t.monorail === "yes" || modes.includes("monorail")) return "monorail"; if (t.amenity === "ferry_terminal" || modes.includes("ferry")) return "ferry";
   if (t.railway === "station" || t.railway === "halt" || t.train === "yes" || modes.some(m => m === "train" || m === "light_rail")) return "train"; if (t.highway === "bus_stop" || t.bus === "yes" || modes.includes("bus") || t.route_ref) return "bus"; return "train"; }
 let stList = [], stFilter = "all";
-function renderStations(){ const body = $("#transitBody"); if (!stList.length) { body.innerHTML = `<div class="mut small">No stations within about 1.5 km. Use the Route box below — it draws the way from where you are.</div>`; return; }
+const TRANSIT_INTRO = "Nearest train, metro, tram and bus stops with their lines, and routes drawn right here — walk, cycle or transit. All open data, no account.";
+function transitClose(){ stList = []; stFilter = "all"; $("#transitBody").innerHTML = TRANSIT_INTRO; $("#transitClose").hidden = true; $("#transitGo").textContent = "Stations near me"; $("#rtBody").hidden = true; rtLast = null; }
+function renderStations(){ const body = $("#transitBody"); $("#transitClose").hidden = false; if (!stList.length) { body.innerHTML = `<div class="mut small">No stations within about 1.5 km. Use the Route box below — it draws the way from where you are.</div>`; return; }
   const present = Object.keys(ST_TYPES).filter(k => stList.some(g => g.mode === k));
   // "All" = the nearest of every type first (so a train station 1 km away is never buried under 12 bus stops), then the rest by distance
   let shown; if (stFilter === "all") { const first = present.map(k => stList.find(g => g.mode === k)); shown = [...first, ...stList.filter(g => !first.includes(g))].slice(0, Math.max(7, first.length)); } else shown = stList.filter(g => g.mode === stFilter).slice(0, 8);
@@ -942,7 +944,7 @@ async function transitRoute(to, dest){ to = (to || "").trim(); if (!to && !dest)
 $("#transitGo").onclick = transitFind; $("#transitDir").onclick = () => transitRoute($("#transitTo").value); $("#transitTo").onkeydown = e => { if (e.key === "Enter") transitRoute(e.target.value); };
 $("#rtModes").onclick = e => { const c = e.target.closest("[data-m]"); if (!c) return; rtMode = c.dataset.m; $$("#rtModes .chip").forEach(x => x.classList.toggle("on", x === c)); if (rtLast || !$("#rtBody").hidden) transitRoute($("#transitTo").value); };
 $("#rtSum").onclick = e => { const it = e.target.closest("[data-it]"); if (it && rtLast) renderIt(+it.dataset.it); };
-$("#rtClose").onclick = () => { $("#rtBody").hidden = true; rtLast = null; };
+$("#rtClose").onclick = () => { $("#rtBody").hidden = true; rtLast = null; }; $("#transitClose").onclick = transitClose;
 $("#transitBody").onclick = e => { const f = e.target.closest("[data-st]"); if (f) { stFilter = f.dataset.st; renderStations(); return; } const a = e.target.closest("[data-rt]"); if (!a) return; e.preventDefault(); const [lat, lon] = a.dataset.rt.split(",").map(Number); walkTo(lat, lon, a.dataset.name); };
 $("#transitChips").onclick = e => { const c = e.target.closest("[data-to]"); if (c) { $("#transitTo").value = c.dataset.to; transitRoute(c.dataset.to); } };
 
