@@ -48,7 +48,8 @@ function fakeServer() {
 // just enough of Leaflet's API for the app's map code to run
 const LEAFLET_STUB = `window.L = { map: () => { const m = { setView: () => m, getZoom: () => 15, fitBounds: () => m, on: () => m, invalidateSize: () => m }; return m; },
   tileLayer: () => ({ addTo: () => {} }), layerGroup: () => { const g = { addTo: () => g, clearLayers: () => {}, addLayer: () => {} }; return g; },
-  marker: (ll, o) => { const el = document.createElement("div"); el.innerHTML = o.icon.html; document.querySelector("#whereMap").appendChild(el); return {}; }, divIcon: o => o };`;
+  marker: (ll, o) => { const el = document.createElement("div"); el.innerHTML = o.icon.html; document.querySelector("#whereMap").appendChild(el); return {}; }, divIcon: o => o,
+  polyline: (pts) => { const el = document.createElement("div"); el.className = "trail-line"; el.dataset.n = pts.length; document.querySelector("#whereMap").appendChild(el); return {}; } };`;
 
 async function open(page, s, { me = "Zac", people = ["Zac", "Aina"] } = {}) {
   await s.route(page);
@@ -291,4 +292,24 @@ test("pull to refresh: drag down from the top syncs and toasts", async ({ page }
   // again with nothing new
   await drag(100, 320);
   await expect(page.locator(".toast")).toContainText("Up to date");
+});
+
+test("breadcrumb trail: fixes while sharing become today's route, drawn on the map", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.evaluate(() => { window.__walkPollMs = 400; });
+  await page.click("[data-t=gps]");
+  await expect(page.locator("#trailBody")).toContainText("No route yet today");
+  await expect(page.locator("#trailShow")).toBeDisabled();
+  await page.click("#whereShare");
+  await expect(page.locator("#whereStatus")).toHaveText("sharing live");
+  await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 }); await page.waitForTimeout(700);
+  await context.setGeolocation({ latitude: 35.6630, longitude: 139.7005 }); await page.waitForTimeout(700);
+  await context.setGeolocation({ latitude: 35.6648, longitude: 139.7020 }); await page.waitForTimeout(700);
+  await expect(page.locator("#trailBody")).toContainText(/0\.[5-9] km|1\.0 km/);
+  await expect(page.locator("#trailBody")).toContainText("points");
+  await page.click("#trailShow");
+  await expect(page.locator("#whereMap .trail-line")).toHaveAttribute("data-n", /^[3-4]$/);
+  await expect(page.locator("#trailShow")).toHaveText("Hide route");
+  await page.reload(); await page.click("[data-t=gps]");                                        // survives reload
+  await expect(page.locator("#trailBody")).toContainText("points");
 });
