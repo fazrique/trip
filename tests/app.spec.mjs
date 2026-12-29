@@ -16,7 +16,7 @@ const CODE = "testtrip";
 function fakeServer() {
   const s = { version: 0, state: null, loc: { people: {}, meet: null }, inbox: { items: [] }, puts: [] };
   s.route = async (page, extra = {}) => {
-    await page.route("https://trip.test/", r => r.fulfill({ contentType: "text/html", body: html }));
+    await page.route(/^https:\/\/trip\.test\/(\?[^#]*)?$/, r => r.fulfill({ contentType: "text/html", body: html }));
     await page.route(/api\.test\/t\/[A-Za-z0-9_-]+$/, async r => {
       if (r.request().method() === "PUT") { const b = r.request().postDataJSON(); s.version++; s.state = b.state; return r.fulfill({ json: { version: s.version } }); }
       r.fulfill({ json: { version: s.version, state: s.state } });
@@ -41,6 +41,13 @@ function fakeServer() {
       r.fulfill({ contentType: css ? "text/css" : "application/javascript", body: css ? "" : LEAFLET_STUB });
     });
     await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: "text/css", body: "" }));
+    await page.route(/overpass-api\.de/, r => r.fulfill({ json: { elements: [
+      { type: "node", id: 1, lat: 35.6580, lon: 139.7016, tags: { name: "Shibuya", railway: "station", station: "subway" } },
+      { type: "node", id: 2, lat: 35.6582, lon: 139.7018, tags: { name: "Shibuya", public_transport: "stop_position", train: "yes" } },
+      { type: "node", id: 3, lat: 35.6595, lon: 139.7005, tags: { name: "Shibuya Sta. (bus)", highway: "bus_stop", route_ref: "51;72" } },
+      { type: "relation", id: 10, tags: { type: "route", route: "subway", ref: "G", name: "Ginza Line", colour: "#f39700" }, members: [{ type: "node", ref: 1 }] },
+      { type: "relation", id: 11, tags: { type: "route", route: "train", ref: "JY", name: "Yamanote Line", colour: "#9acd32" }, members: [{ type: "node", ref: 2 }] } ] } }));
+    await page.route(/nominatim\.openstreetmap\.org/, r => r.fulfill({ json: [{ lat: "35.7148", lon: "139.7967", display_name: "Senso-ji" }] }));
     for (const [re, body] of Object.entries(extra)) await page.route(new RegExp(re), r => r.fulfill({ json: body }));
   };
   return s;
@@ -337,4 +344,42 @@ test("undo: removing a stop, a person or today's route shows an Undo toast that 
   await expect(page.locator("#trailBody")).toContainText("No route yet today");
   await page.click("#undoBtn");
   await expect(page.locator("#trailBody")).toContainText("points");
+});
+
+test("get around: nearest stations merge platforms and show their lines; Route opens transit directions", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
+  await page.click("[data-t=gps]");
+  await page.click("#transitGo");
+  await expect(page.locator("#transitBody .st-line")).toHaveCount(2);                             // Shibuya (station + stop position merged) and the bus stop
+  const sta = page.locator("#transitBody .st-line").filter({ hasText: "🚇" }), bus = page.locator("#transitBody .st-line").filter({ hasText: "🚌" });
+  await expect(sta).toContainText("Shibuya"); await expect(sta).toContainText("min walk");
+  await expect(sta.locator(".ln")).toHaveCount(2);                                                 // Ginza + Yamanote, from both merged nodes
+  await expect(sta.locator(".ln")).toContainText(["G", "JY"]);
+  await expect(bus.locator(".ln")).toHaveCount(2);                                                 // 51 and 72 from route_ref
+  await expect(sta.locator("a.go")).toHaveAttribute("href", /travelmode=walking/);
+  await page.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+  await page.fill("#transitTo", "Senso-ji"); await page.click("#transitDir");
+  await expect.poll(() => page.evaluate(() => window.__opened[0] || "")).toMatch(/google\.com\/maps\/dir.*origin=35\.6612,139\.7005.*destination=35\.7148,139\.7967.*travelmode=transit/);
+});
+
+test("glance mode: big screen shows next stop, group and spend; ?glance opens it on load", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  await page.fill("#from", today); await page.locator("#from").dispatchEvent("change");
+  await page.click("[data-t=plan]"); await page.fill("#sName", "Teamlab"); await page.fill("#sTime", "23:59"); await page.click("#sAdd");
+  await page.click("[data-t=money]"); if (await page.locator("#eCur").isVisible() && await page.locator("#eCur").textContent() !== "RM") await page.click("#eCur");   // GPS mock says Japan → entry currency flipped to JPY; type RM here
+  await page.fill("#eName", "Ramen"); await page.fill("#ePrice", "60"); await page.click("#eAdd");
+  await page.click("[data-t=tools]"); await page.click("#glanceOn");
+  await expect(page.locator("#glance")).toBeVisible();
+  await expect(page.locator("#glTime")).toHaveText(/^\d\d:\d\d$/);
+  await expect(page.locator("#glNext")).toContainText("Teamlab");
+  await expect(page.locator("#glSpent")).toContainText("RM 60.00 today");
+  await expect(page.locator("#glGroup")).toContainText(/sharing/);
+  expect(page.url()).toContain("glance=1");
+  await page.click("#glance");
+  await expect(page.locator("#glance")).toBeHidden(); expect(page.url()).not.toContain("glance");
+  await page.goto("https://trip.test/?glance=1#" + CODE);
+  await expect(page.locator("#glance")).toBeVisible();
+  await expect(page.locator("#glNext")).toContainText("Teamlab");
 });
