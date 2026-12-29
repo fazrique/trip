@@ -32,7 +32,7 @@ function fakeServer() {
       if (r.request().method() === "PUT") { const d = r.request().postDataJSON().dismiss || []; s.inbox.items = s.inbox.items.filter(x => !d.includes(x.id)); }
       r.fulfill({ json: s.inbox });
     });
-    await page.route(/api\.test\/ai\/receipt$/, r => r.fulfill({ json: { name: "Ichiran ramen", amount: 1200, currency: "JPY", date: "", note: "" } }));
+    await page.route(/api\.test\/ai\/receipt$/, r => r.fulfill({ json: { name: "Ichiran ramen", amount: 1200, currency: "JPY", date: "", note: "", items: [{ name: "Tonkotsu ramen", amount: 700 }, { name: "Gyoza", amount: 300 }, { name: "Beer", amount: 100 }] } }));   // 1100 of items + 100 service
     await page.route(/open\.er-api\.com/, r => r.fulfill({ json: { result: "success", rates: { JPY: 33.5, MYR: 1, USD: 0.21 } } }));
     await page.route(/bigdatacloud/, r => r.fulfill({ json: { city: "Shibuya", countryName: "Japan", countryCode: "JP" } }));
     await page.route(/tile\.openstreetmap\.org/, r => r.fulfill({ contentType: "image/png", body: PNG1 }));
@@ -41,7 +41,10 @@ function fakeServer() {
       r.fulfill({ contentType: css ? "text/css" : "application/javascript", body: css ? "" : LEAFLET_STUB });
     });
     await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: "text/css", body: "" }));
-    await page.route(/overpass-api\.de/, r => r.fulfill({ json: { elements: [
+    await page.route(/overpass-api\.de/, r => /amenity|shop=/.test(r.request().postData() || "") ? r.fulfill({ json: { elements: [   // what's near me: places
+      { type: "node", id: 21, lat: 35.6618, lon: 139.7010, tags: { name: "Ichiran Shibuya", amenity: "restaurant", cuisine: "ramen", opening_hours: "24/7" } },
+      { type: "way", id: 22, center: { lat: 35.6630, lon: 139.7030 }, tags: { name: "Uobei Sushi", amenity: "restaurant", cuisine: "sushi" } },
+      { type: "node", id: 23, lat: 35.6600, lon: 139.6990, tags: { amenity: "fast_food", brand: "Yoshinoya" } } ] } }) : r.fulfill({ json: { elements: [
       { type: "node", id: 1, lat: 35.6580, lon: 139.7016, tags: { name: "Shibuya", railway: "station", station: "subway" } },
       { type: "node", id: 2, lat: 35.6582, lon: 139.7018, tags: { name: "Shibuya", public_transport: "stop_position", train: "yes" } },
       { type: "node", id: 3, lat: 35.6595, lon: 139.7005, tags: { name: "Shibuya Sta. (bus)", highway: "bus_stop", route_ref: "51;72" } },
@@ -416,4 +419,77 @@ test("glance mode: big screen shows next stop, group and spend; ?glance opens it
   await page.goto("https://trip.test/?glance=1#" + CODE);
   await expect(page.locator("#glance")).toBeVisible();
   await expect(page.locator("#glNext")).toContainText("Teamlab");
+});
+
+test("settle up: Mark paid records the transfer, balances go square, spend total unchanged, undo restores", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=money]");
+  await page.fill("#eName", "Dinner"); await page.fill("#ePrice", "100"); await page.click("#eAdd");         // Zac paid, Aina owes 50
+  await expect(page.locator("#settle .settle")).toHaveCount(1); await expect(page.locator("#settle")).toContainText("Aina → Zac");
+  await page.click("#settle [data-paid]");
+  await expect(page.locator("#settle")).toContainText("All square");
+  await expect(page.locator("#expenses .exp.settled")).toContainText("Aina paid Zac");
+  await expect(page.locator("#expenses .exp.settled")).toContainText("RM 50.00");
+  await expect(page.locator("#expenses")).toContainText("Total");
+  await expect(page.locator("#expenses .bal").first()).toContainText("RM 100.00");                              // the transfer is not spending
+  await expect(page.locator("#balances")).not.toContainText("owes");
+  await expect(page.locator("#toast")).toContainText("marked paid"); await page.click("#toast button");       // undo
+  await expect(page.locator("#expenses .exp.settled")).toHaveCount(0);
+  await expect(page.locator("#settle .settle")).toHaveCount(1);
+});
+
+test("receipt items: tick who had what, service charge split in ratio, shares land on the expense", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=money]");
+  await page.setInputFiles("#rcpImg", { name: "r.png", mimeType: "image/png", buffer: PNG1 });
+  await expect(page.locator("#rcpItems")).toBeVisible({ timeout: 10000 });
+  await expect(page.locator("#rcpItems .rit")).toHaveCount(3);
+  await expect(page.locator("#rcpItems")).toContainText("Tax / service (¥100)");
+  await page.locator('.rit:has-text("Tonkotsu") [data-w="Zac"]').click();                                       // ramen 700 → Zac
+  await page.locator('.rit:has-text("Beer") [data-w="Aina"]').click();                                          // beer 100 → Aina; gyoza 300 shared
+  await page.click("#rcpApply");
+  await expect(page.locator("#eShares")).toBeVisible();
+  await expect(page.locator('#eShares input[data-sh="Zac"]')).toHaveValue("927");                              // (700+150) × 1200/1100, whole yen
+  await expect(page.locator('#eShares input[data-sh="Aina"]')).toHaveValue("");                                // the last person takes the remainder
+  await expect(page.locator("#rcpStatus")).toContainText("Split by 3 items across 2 people");
+  await page.click("#eAdd");
+  await expect(page.locator("#expenses .exp").first()).toContainText("Ichiran ramen");
+  await expect(page.locator("#expenses .exp").first()).toContainText("Zac 27.67");                             // 927 ¥ at 33.5
+  await expect(page.locator("#expenses .exp").first()).toContainText("Aina 8.15");                             // 273 ¥ — adds up to 1200
+});
+
+test("get around: stations carry a type, chips filter by metro / bus", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
+  await page.click("[data-t=gps]"); await page.click("#transitGo");
+  await expect(page.locator("#stTypes .chip")).toHaveCount(3);                                                  // All · Metro 1 · Bus 1
+  await expect(page.locator("#stTypes")).toContainText("Metro"); await expect(page.locator("#stTypes")).toContainText("Bus");
+  await expect(page.locator('#transitBody .st-line[data-mode="metro"]')).toContainText("Metro ·");
+  await page.click('#stTypes [data-st="bus"]');
+  await expect(page.locator("#transitBody .st-line")).toHaveCount(1);
+  await expect(page.locator("#transitBody .st-line")).toContainText("Shibuya Sta. (bus)");
+  await page.click('#stTypes [data-st="all"]');
+  await expect(page.locator("#transitBody .st-line")).toHaveCount(2);
+});
+
+test("what's near me: places from OpenStreetMap on an in-app map, Walk draws the route — no Maps links", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
+  await page.click("[data-t=gps]"); await page.click("#nearGo");
+  await expect(page.locator("#nearBody")).toContainText("Shibuya, Japan", { timeout: 10000 });
+  await expect(page.locator("#near a[href*='google']")).toHaveCount(0);
+  await page.click('#near [data-nq="food"]');
+  await expect(page.locator("#nearList .st-line")).toHaveCount(3);
+  await expect(page.locator("#nearList .st-line").first()).toContainText("Ichiran Shibuya");
+  await expect(page.locator("#nearList .st-line").first()).toContainText("ramen");
+  await expect(page.locator("#nearList")).toContainText("Yoshinoya");                                           // unnamed fast food falls back to its brand
+  await expect(page.locator("#nearMap .pin")).toHaveCount(4);                                                   // me + 3 places
+  await page.locator("#nearList .st-line").first().locator("a.go").click();
+  await expect(page.locator("#rtBody")).toBeVisible();
+  await expect(page.locator("#transitTo")).toHaveValue("Ichiran Shibuya");
+  await expect(page.locator("#rtSum")).toContainText("walking");
+  await page.click("[data-t=plan]"); await page.fill("#sName", "Senso-ji"); await page.click("#sAdd");          // a plan stop's 🚇 routes in-app too
+  await page.click("#plan .stop [data-goto]");
+  await expect(page.locator("#tab-gps")).toBeVisible(); await expect(page.locator("#rtModes .chip.on")).toHaveText(/Transit/);
+  await expect(page.locator("#rtSum")).toContainText("55 min");
 });
