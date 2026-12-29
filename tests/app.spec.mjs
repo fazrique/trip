@@ -62,7 +62,7 @@ async function open(page, s, { me = "Zac", people = ["Zac", "Aina"] } = {}) {
 
 test("tabs render and people can be added", async ({ page }) => {
   const s = fakeServer(); await open(page, s);
-  for (const t of ["plan", "money", "pack", "tools", "ask", "people"]) { await page.click(`[data-t=${t}]`); await expect(page.locator(`#tab-${t}`)).toBeVisible(); }
+  for (const t of ["plan", "money", "pack", "gps", "tools", "ask", "people"]) { await page.click(`[data-t=${t}]`); await expect(page.locator(`#tab-${t}`)).toBeVisible(); }
   await expect(page.locator("#people .chip")).toHaveCount(2);
   await expect(page.locator("#meHint")).toContainText("You're Zac");
 });
@@ -125,7 +125,7 @@ test("pack: add, tick by swipe, filter", async ({ page }) => {
 test("where's everyone: share spot, meet point, list distances", async ({ page }) => {
   const s = fakeServer(); s.loc.people.Aina = { lat: 35.6612, lon: 139.704, acc: 8, at: Date.now() - 180000 };
   await open(page, s);
-  await page.click("#whereToggle");
+  await page.click("[data-t=gps]");                                                                   // map opens by itself
   await expect(page.locator("#whereList")).toContainText("Aina");
   await page.click("#whereShare");
   await expect(page.locator("#whereStatus")).toHaveText("sharing live");
@@ -159,7 +159,7 @@ test("bookings: email inbox tray → Add sets dates, Ignore dismisses", async ({
 
 test("currency: GPS abroad switches trip + entry currency, undo works", async ({ page }) => {
   const s = fakeServer(); await open(page, s);
-  await page.click("[data-t=tools]"); await page.click("#nearGo");
+  await page.click("[data-t=gps]"); await page.click("#nearGo");
   await expect(page.locator("#toast")).toContainText("prices now in JPY");
   await expect(page.locator("#curSel")).toHaveValue("JPY");
   await page.click("#undoBtn");
@@ -203,7 +203,7 @@ test("onboarding: a friend opening a shared link is asked who they are", async (
 
 test("fun money: typed steps → treat budget → logs an expense", async ({ page }) => {
   const s = fakeServer(); await open(page, s);
-  await page.click("[data-t=tools]");
+  await page.click("[data-t=gps]");
   await expect(page.locator("#walkBody")).toContainText("0 km");
   await page.fill("#walkSteps", "11200"); await page.click("#walkSet");
   await expect(page.locator("#walkBody")).toContainText("8.4 km");
@@ -218,13 +218,13 @@ test("fun money: typed steps → treat budget → logs an expense", async ({ pag
 test("fun money: walk distance accumulates from location pings while sharing", async ({ page, context }) => {
   const s = fakeServer(); await open(page, s);
   await page.evaluate(() => { window.__walkPollMs = 400; });                                      // poll fast in tests
-  await page.click("#whereToggle"); await page.click("#whereShare");
+  await page.click("[data-t=gps]"); await page.click("#whereShare");
   await expect(page.locator("#whereStatus")).toHaveText("sharing live");
   await context.setGeolocation({ latitude: 35.6620, longitude: 139.7005 });                      // ~280 m north
   await page.waitForTimeout(1500);
   await context.setGeolocation({ latitude: 35.6645, longitude: 139.7005 });                      // another ~280 m
   await page.waitForTimeout(1500);
-  await page.click("[data-t=tools]");
+  await page.click("[data-t=gps]");
   await expect(page.locator("#walkBody")).toContainText(/0\.[4-7] km/);
 });
 
