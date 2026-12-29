@@ -32,6 +32,7 @@ function fakeServer() {
       if (r.request().method() === "PUT") { const d = r.request().postDataJSON().dismiss || []; s.inbox.items = s.inbox.items.filter(x => !d.includes(x.id)); }
       r.fulfill({ json: s.inbox });
     });
+    await page.route(/api\.test\/ai\/ask$/, async r => { const q = JSON.parse(r.request().postData() || "{}").question || ""; r.fulfill({ json: { answer: `Ideas near ${/I'm at ([^,]+)/.exec(q)?.[1] || "here"}: Meiji Shrine (15 min walk, free)` } }); });
     await page.route(/api\.test\/ai\/receipt$/, r => r.fulfill({ json: { name: "Ichiran ramen", amount: 1200, currency: "JPY", date: "", note: "", items: [{ name: "Tonkotsu ramen", amount: 700 }, { name: "Gyoza", amount: 300 }, { name: "Beer", amount: 100 }] } }));   // 1100 of items + 100 service
     await page.route(/open\.er-api\.com/, r => r.fulfill({ json: { result: "success", rates: { JPY: 33.5, MYR: 1, USD: 0.21 } } }));
     await page.route(/bigdatacloud/, r => r.fulfill({ json: { city: "Shibuya", countryName: "Japan", countryCode: "JP" } }));
@@ -491,6 +492,11 @@ test("what's near me: places from OpenStreetMap on an in-app map, Walk draws the
   await expect(page.locator("#nearList .st-line").first()).toContainText("ramen");
   await expect(page.locator("#nearList")).toContainText("Yoshinoya");                                           // unnamed fast food falls back to its brand
   await expect(page.locator("#nearMap .pin")).toHaveCount(4);                                                   // me + 3 places
+  await page.click('#near [data-nq="cafe"]');                                                                    // switching type re-renders the card: the map must come back, not stay blank
+  await expect(page.locator("#nearList .st-line")).toHaveCount(3);
+  await expect(page.locator("#nearMap .pin")).toHaveCount(4);
+  await page.click('#near [data-nq="food"]');
+  await expect(page.locator("#nearList .st-line").first()).toContainText("Ichiran Shibuya");
   await page.locator("#nearList .st-line").first().locator("a.go").click();
   await expect(page.locator("#rtBody")).toBeVisible();
   await expect(page.locator("#transitTo")).toHaveValue("Ichiran Shibuya");
@@ -499,4 +505,13 @@ test("what's near me: places from OpenStreetMap on an in-app map, Walk draws the
   await page.click("#plan .stop [data-goto]");
   await expect(page.locator("#tab-gps")).toBeVisible(); await expect(page.locator("#rtModes .chip.on")).toHaveText(/Transit/);
   await expect(page.locator("#rtSum")).toContainText("55 min");
+  await page.click("[data-t=gps]"); await page.click("#nearAi");                                                 // ✨ asks the AI and shows the answer in Ask
+  await expect(page.locator("#tab-ask")).toBeVisible();
+  await expect(page.locator("#askLog")).toContainText("Ideas near Shibuya", { timeout: 10000 });
+  await expect(page.locator("#askLog")).toContainText("Meiji Shrine");
+  await page.click("[data-t=gps]"); await expect(page.locator("#nearClose")).toBeVisible(); await page.click("#nearClose");   // ✕ folds the card back up
+  await expect(page.locator("#nearList")).toHaveCount(0); await expect(page.locator("#nearMap")).toHaveCount(0);
+  await expect(page.locator("#nearBody")).toContainText("Uses your phone GPS"); await expect(page.locator("#nearClose")).toBeHidden();
+  await expect(page.locator("#nearGo")).toHaveText("Find me");
+  await page.click("#nearGo"); await expect(page.locator("#nearBody")).toContainText("Shibuya, Japan", { timeout: 10000 });   // and Find me works again after
 });
