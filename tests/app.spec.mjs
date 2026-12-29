@@ -366,6 +366,7 @@ test("get around: nearest stations merge platforms and show their lines; Route o
 test("glance mode: big screen shows next stop, group and spend; ?glance opens it on load", async ({ page }) => {
   const s = fakeServer(); await open(page, s);
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  await page.evaluate(d => localStorage.setItem("placeChk", d), today);                            // the once-a-day GPS country check would flip prices to JPY mid-test
   await page.fill("#from", today); await page.locator("#from").dispatchEvent("change");
   await page.click("[data-t=plan]"); await page.fill("#sName", "Teamlab"); await page.fill("#sTime", "23:59"); await page.click("#sAdd");
   await page.click("[data-t=money]"); if (await page.locator("#eCur").isVisible() && await page.locator("#eCur").textContent() !== "RM") await page.click("#eCur");   // GPS mock says Japan → entry currency flipped to JPY; type RM here
