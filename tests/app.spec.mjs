@@ -47,16 +47,24 @@ function fakeServer() {
       { type: "node", id: 3, lat: 35.6595, lon: 139.7005, tags: { name: "Shibuya Sta. (bus)", highway: "bus_stop", route_ref: "51;72" } },
       { type: "relation", id: 10, tags: { type: "route", route: "subway", ref: "G", name: "Ginza Line", colour: "#f39700" }, members: [{ type: "node", ref: 1 }] },
       { type: "relation", id: 11, tags: { type: "route", route: "train", ref: "JY", name: "Yamanote Line", colour: "#9acd32" }, members: [{ type: "node", ref: 2 }] } ] } }));
-    await page.route(/nominatim\.openstreetmap\.org/, r => r.fulfill({ json: [{ lat: "35.7148", lon: "139.7967", display_name: "Senso-ji" }] }));
+    await page.route(/nominatim\.openstreetmap\.org/, r => { const q = decodeURIComponent(new URL(r.request().url()).searchParams.get("q") || ""); r.fulfill({ json: /nowhere/i.test(q) ? [] : [{ lat: "35.7148", lon: "139.7967", display_name: "Senso-ji, Asakusa, Tokyo" }] }); });
+    await page.route(/routing\.openstreetmap\.de/, r => r.fulfill({ json: { code: "Ok", routes: [{ duration: 3900, distance: 5200, geometry: { type: "LineString", coordinates: [[139.7005, 35.6612], [139.72, 35.68], [139.7967, 35.7148]] },
+      legs: [{ steps: [{ maneuver: { type: "depart" }, name: "Koen-dori", distance: 300 }, { maneuver: { type: "turn", modifier: "left" }, name: "Meiji-dori", distance: 1200 }, { maneuver: { type: "turn", modifier: "slight right" }, name: "", distance: 3700 }, { maneuver: { type: "arrive" }, name: "", distance: 0 }] }] }] } }));
+    await page.route(/api\.transitous\.org/, r => { const u = new URL(r.request().url()); const empty = (u.searchParams.get("fromPlace") || "").startsWith("3.1"); r.fulfill({ json: { itineraries: empty ? [] : [
+      { duration: 3300, startTime: "2026-12-29T03:22:00Z", endTime: "2026-12-29T04:17:00Z", transfers: 0, legs: [
+        { mode: "WALK", duration: 540, distance: 600, from: { name: "START" }, to: { name: "Shibuya" }, startTime: "2026-12-29T03:22:00Z", endTime: "2026-12-29T03:31:00Z", legGeometry: { points: "_zocgT_hrrgrA~p@vcA", precision: 7 } },
+        { mode: "SUBWAY", duration: 1920, from: { name: "Shibuya" }, to: { name: "Tawaramachi" }, startTime: "2026-12-29T03:31:00Z", endTime: "2026-12-29T04:03:00Z", routeShortName: "G", routeLongName: "Ginza Line", headsign: "Asakusa", routeColor: "ff9500", routeTextColor: "000000", agencyName: "Tokyo Metro", legGeometry: { points: "_zocgT_hrrgrA~p@vcAosE_{Tg}Gol", precision: 7 } },
+        { mode: "WALK", duration: 840, distance: 900, from: { name: "Tawaramachi" }, to: { name: "END" }, startTime: "2026-12-29T04:03:00Z", endTime: "2026-12-29T04:17:00Z", legGeometry: { points: "_zocgT_hrrgrA~p@vcA", precision: 7 } } ] },
+      { duration: 3900, startTime: "2026-12-29T03:25:00Z", endTime: "2026-12-29T04:30:00Z", transfers: 1, legs: [ { mode: "WALK", duration: 300, from: { name: "START" }, to: { name: "Shibuya" }, startTime: "2026-12-29T03:25:00Z", endTime: "2026-12-29T03:30:00Z", legGeometry: { points: "", precision: 7 } }, { mode: "RAIL", duration: 1500, from: { name: "Shibuya" }, to: { name: "Ueno" }, startTime: "2026-12-29T03:30:00Z", endTime: "2026-12-29T03:55:00Z", routeShortName: "JY", routeColor: "9acd32", legGeometry: { points: "", precision: 7 } }, { mode: "BUS", duration: 1200, from: { name: "Ueno" }, to: { name: "END" }, startTime: "2026-12-29T04:10:00Z", endTime: "2026-12-29T04:30:00Z", routeShortName: "S1", routeColor: "cc0000", legGeometry: { points: "", precision: 7 } } ] } ] } }); });
     for (const [re, body] of Object.entries(extra)) await page.route(new RegExp(re), r => r.fulfill({ json: body }));
   };
   return s;
 }
 // just enough of Leaflet's API for the app's map code to run
-const LEAFLET_STUB = `window.L = { map: () => { const m = { setView: () => m, getZoom: () => 15, fitBounds: () => m, on: () => m, invalidateSize: () => m }; return m; },
-  tileLayer: () => ({ addTo: () => {} }), layerGroup: () => { const g = { addTo: () => g, clearLayers: () => {}, addLayer: () => {} }; return g; },
-  marker: (ll, o) => { const el = document.createElement("div"); el.innerHTML = o.icon.html; document.querySelector("#whereMap").appendChild(el); return {}; }, divIcon: o => o,
-  polyline: (pts) => { const el = document.createElement("div"); el.className = "trail-line"; el.dataset.n = pts.length; document.querySelector("#whereMap").appendChild(el); return {}; } };`;
+const LEAFLET_STUB = `window.L = { map: (id) => { const m = { id, setView: () => m, getZoom: () => 15, fitBounds: () => m, on: () => m, invalidateSize: () => m }; return m; },
+  tileLayer: () => ({ addTo: () => {} }), layerGroup: () => { const g = { addTo: (m) => { g.id = m.id; return g; }, clearLayers: () => { if (g.id) document.querySelectorAll("#" + g.id + " .trail-line, #" + g.id + " .pin").forEach(e => e.remove()); }, addLayer: (l) => { if (l.el && g.id) document.querySelector("#" + g.id).appendChild(l.el); } }; return g; },
+  marker: (ll, o) => { const el = document.createElement("div"); el.innerHTML = o.icon.html; document.querySelector("#whereMap").appendChild(el); return { el: el.firstChild || el }; }, divIcon: o => o,
+  polyline: (pts, o) => { const el = document.createElement("div"); el.className = "trail-line"; el.dataset.n = pts.length; el.dataset.color = (o && o.color) || ""; document.querySelector("#whereMap").appendChild(el); return { el }; } };`;
 
 async function open(page, s, { me = "Zac", people = ["Zac", "Aina"] } = {}) {
   await s.route(page);
@@ -346,7 +354,7 @@ test("undo: removing a stop, a person or today's route shows an Undo toast that 
   await expect(page.locator("#trailBody")).toContainText("points");
 });
 
-test("get around: nearest stations merge platforms and show their lines; Route opens transit directions", async ({ page, context }) => {
+test("get around: nearest stations merge platforms and show their lines; Walk routes in-app", async ({ page, context }) => {
   const s = fakeServer(); await open(page, s);
   await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
   await page.click("[data-t=gps]");
@@ -357,10 +365,35 @@ test("get around: nearest stations merge platforms and show their lines; Route o
   await expect(sta.locator(".ln")).toHaveCount(2);                                                 // Ginza + Yamanote, from both merged nodes
   await expect(sta.locator(".ln")).toContainText(["G", "JY"]);
   await expect(bus.locator(".ln")).toHaveCount(2);                                                 // 51 and 72 from route_ref
-  await expect(sta.locator("a.go")).toHaveAttribute("href", /travelmode=walking/);
-  await page.evaluate(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return null; }; });
+  await sta.locator("a.go").click();                                                               // Walk to the station → in-app walking route, not Maps
+  await expect(page.locator("#rtBody")).toBeVisible();
+  await expect(page.locator("#rtSum")).toContainText("1 h 5 min"); await expect(page.locator("#rtSum")).toContainText("5.2 km");
+  await expect(page.locator("#rtSteps .rt-step")).toHaveCount(4);
+  await expect(page.locator("#rtSteps")).toContainText("Turn left onto Meiji-dori");
+  await expect(page.locator("#rtMap .trail-line")).toHaveCount(1);
+  await expect(page.locator("#rtMaps")).toHaveAttribute("href", /travelmode=walking/);
+});
+
+test("in-app transit: itineraries with lines and times, tap to switch, empty area falls back to Maps", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
+  await page.click("[data-t=gps]");
+  await page.click("#rtModes [data-m=transit]");
   await page.fill("#transitTo", "Senso-ji"); await page.click("#transitDir");
-  await expect.poll(() => page.evaluate(() => window.__opened[0] || "")).toMatch(/google\.com\/maps\/dir.*origin=35\.6612,139\.7005.*destination=35\.7148,139\.7967.*travelmode=transit/);
+  await expect(page.locator("#rtSum")).toContainText("55 min"); await expect(page.locator("#rtSum")).toContainText("no transfers");
+  await expect(page.locator("#rtSum .rt-it")).toHaveCount(2);
+  await expect(page.locator("#rtSteps .rt-leg")).toHaveCount(3);
+  await expect(page.locator("#rtSteps")).toContainText("→ Asakusa"); await expect(page.locator("#rtSteps")).toContainText("Tokyo Metro");
+  await expect(page.locator("#rtMap .trail-line")).toHaveCount(3);
+  await expect(page.locator("#rtMap .trail-line").nth(1)).toHaveAttribute("data-color", "#ff9500");
+  await page.locator("#rtSum .rt-it").nth(1).click();                                              // second itinerary: 1 transfer, JY + bus
+  await expect(page.locator("#rtSum")).toContainText("1 transfer"); await expect(page.locator("#rtSteps")).toContainText("S1");
+  await expect(page.locator("#rtMaps")).toHaveAttribute("href", /travelmode=transit/);
+  await context.setGeolocation({ latitude: 3.139, longitude: 101.6869 });                            // KL: no open timetable data → honest fallback
+  await page.fill("#transitTo", "KLCC"); await page.click("#transitDir");
+  await expect(page.locator("#rtSum")).toContainText("No timetable here yet");
+  await page.fill("#transitTo", "nowhere at all"); await page.click("#transitDir");
+  await expect(page.locator("#rtSum")).toContainText("Couldn't find");
 });
 
 test("glance mode: big screen shows next stop, group and spend; ?glance opens it on load", async ({ page }) => {
