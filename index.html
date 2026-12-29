@@ -27,7 +27,7 @@
   .tabs{display:flex;gap:4px;margin:0;padding:4px;border-radius:16px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(10px);box-shadow:var(--sh)}
   .tabs button{flex:1;background:none;border:0;border-radius:12px;color:var(--mut);padding:9px 0 8px;font:inherit;font-weight:600;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:3px;transition:.18s;cursor:pointer;min-width:0;letter-spacing:.01em}
   .tabs button::before{font-size:18px;line-height:1;filter:grayscale(1);opacity:.75;transition:.18s}
-  .tabs button[data-t=people]::before{content:"👥"}.tabs button[data-t=plan]::before{content:"🗺️"}.tabs button[data-t=money]::before{content:"💸"}.tabs button[data-t=pack]::before{content:"🎒"}.tabs button[data-t=ask]::before{content:"✨"}.tabs button[data-t=tools]::before{content:"🧰"}
+  .tabs button[data-t=people]::before{content:"👥"}.tabs button[data-t=plan]::before{content:"🗺️"}.tabs button[data-t=money]::before{content:"💸"}.tabs button[data-t=pack]::before{content:"🎒"}.tabs button[data-t=ask]::before{content:"✨"}.tabs button[data-t=tools]::before{content:"🧰"}.tabs button[data-t=gps]::before{content:"📡"}@media(max-width:380px){.tabs button{font-size:10.5px;padding:8px 0 7px}}
   .tabs button.on{color:var(--txt);background:var(--accA);box-shadow:inset 0 0 0 1px rgba(255,122,89,.35)}.tabs button.on::before{filter:none;opacity:1;transform:translateY(-1px)}
   main{max-width:600px;margin:0 auto;padding:6px 14px 110px}
   section{animation:fade .25s ease}@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -120,17 +120,10 @@
   <div class="hero"><div class="top"><button class="menu" id="menu" title="My trips">☰</button><h1><input id="name" placeholder="Name your trip…" autocomplete="off"></h1></div>
   <div class="sub"><input type="date" id="from"> → <input type="date" id="to"> <span id="days"></span> <span class="flag" id="flag"></span> <span id="sync" class="small"></span></div><div class="prog" id="prog"></div></div>
 </header>
-<nav class="tabbar"><div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button><button data-t="tools">Tools</button><button data-t="ask">Ask</button></div></nav>
+<nav class="tabbar"><div class="tabs"><button data-t="people">People</button><button data-t="plan" class="on">Plan</button><button data-t="money">Money</button><button data-t="pack">Pack</button><button data-t="gps">GPS</button><button data-t="tools">Tools</button><button data-t="ask">Ask</button></div></nav>
 <main>
   <section id="tab-people" hidden>
     <div class="card"><div class="row"><input id="pName" placeholder="Name"><button class="p" id="pAdd">Add</button></div><div class="chips" id="people" style="margin-top:10px"></div><p class="mut small" id="meHint" style="margin:8px 0 0">Tap your own name so this phone knows who you are. ✕ removes someone.</p></div>
-    <div class="card" id="whereCard"><div class="row" style="justify-content:space-between;align-items:center"><b>📍 Where's everyone</b><button class="ghost small" id="whereToggle">Show map</button></div>
-      <div id="whereBody" hidden>
-        <p class="mut small" style="margin:6px 0 8px" id="whereHint">Share your spot so the group can find you. Updates only while this app is open on screen.</p>
-        <div class="row" style="flex-wrap:wrap;gap:6px"><button class="p small" id="whereShare">Share my spot</button><button class="ghost small" id="whereMeet">📌 Meet here</button><button class="ghost small" id="whereMeetClear" hidden>Clear meet point</button><span class="mut small" id="whereStatus"></span></div>
-        <div id="whereMap" style="height:260px;border-radius:14px;margin-top:10px;overflow:hidden;background:var(--bg2)"></div>
-        <div id="whereList" style="margin-top:8px"></div>
-      </div></div>
   </section>
 
   <section id="tab-plan">
@@ -179,19 +172,31 @@
     <h2>Settle up</h2><div class="card" id="settle"></div>
   </section>
 
+  <section id="tab-gps" hidden>
+    <h2 style="margin-top:4px">Live</h2>
+    <div class="card" id="whereCard"><div class="ch"><span class="ic">🧭</span><b>Where's everyone</b><button class="ghost small" id="whereToggle" style="margin-left:auto">Show map</button></div>
+      <div id="whereBody" hidden>
+        <p class="mut small" style="margin:6px 0 8px" id="whereHint">Share your spot so the group can find you. Updates only while this app is open on screen.</p>
+        <div class="row" style="flex-wrap:wrap;gap:6px"><button class="p small" id="whereShare">Share my spot</button><button class="ghost small" id="whereMeet">📌 Meet here</button><button class="ghost small" id="whereMeetClear" hidden>Clear meet point</button><span class="mut small" id="whereStatus"></span></div>
+        <div id="whereMap" style="height:260px;border-radius:14px;margin-top:10px;overflow:hidden;background:var(--bg2)"></div>
+        <div id="whereList" style="margin-top:8px"></div>
+      </div></div>
+    <h2>Around you</h2>
+    <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Shows food, toilets, ATMs around you and sets the local currency.</div></div>
+    <h2>Moving</h2>
+    <div class="card" id="walkCard"><div class="ch"><span class="ic">🚶</span><b>Walk &amp; Treat</b><span class="mut small" id="walkRate" style="margin-left:auto"></span></div>
+      <div id="walkBody" style="margin-top:6px"></div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><input id="walkSteps" inputmode="numeric" placeholder="Steps from your phone's health app" style="flex:1;min-width:150px"><button class="ghost" id="walkSet">Set</button><button class="p" id="walkTreat">🍦 Log the treat</button></div>
+      <p class="mut small" style="margin:8px 0 0">Distance comes from your location while "Share my spot" is on, or type today's steps. RM 3 per km, in local money. Nonsense, but earned.</p></div>
+  </section>
+
   <section id="tab-tools" hidden>
     <h2 style="margin-top:4px">Say it</h2>
     <div class="card" id="phrCard"><div class="ch"><span class="ic">🗣️</span><b>Phrasebook</b><span class="mut small" style="margin-left:auto">works offline</span></div>
       <div class="chips" id="phrLangs"></div>
       <p class="mut small" style="margin:8px 0 6px">Tap a phrase to show it big to the shopkeeper. 🔊 says it out loud.</p>
       <div id="phrList" class="phr"></div></div>
-    <h2>Around you</h2>
-    <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Shows food, toilets, ATMs around you and sets the local currency.</div></div>
-    <h2>Fun money</h2>
-    <div class="card" id="walkCard"><div class="ch"><span class="ic">🚶</span><b>Walk &amp; Treat</b><span class="mut small" id="walkRate" style="margin-left:auto"></span></div>
-      <div id="walkBody" style="margin-top:6px"></div>
-      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><input id="walkSteps" inputmode="numeric" placeholder="Steps from your phone's health app" style="flex:1;min-width:150px"><button class="ghost" id="walkSet">Set</button><button class="p" id="walkTreat">🍦 Log the treat</button></div>
-      <p class="mut small" style="margin:8px 0 0">Distance comes from your location while "Share my spot" is on, or type today's steps. RM 3 per km, in local money. Nonsense, but earned.</p></div>
+    <h2>Bargain</h2>
     <div class="card" id="hagCard"><div class="ch"><span class="ic">🤝</span><b>Haggle</b><span class="mut small" style="margin-left:auto">fair price, fast</span></div>
       <div class="row" style="margin-top:8px"><input id="hagPrice" inputmode="decimal" placeholder="Asking price" style="flex:1"><input id="hagItem" placeholder="Item (optional)" style="flex:1.4"><button class="p" id="hagGo">Advise</button></div>
       <div id="hagOut" class="small" style="margin-top:8px"></div></div>
@@ -250,7 +255,7 @@ const rmx = n => rm(n) + lc(n);
 const localIn = (v, c) => (SYM[c] || c + " ") + (NODEC.has(c) ? Math.round(v).toLocaleString("en") : Number(v).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 let entryCur = "RM";
 function renderCur(){ const list = ["", ...new Set(Object.values(CUR))].sort(); $("#curSel").innerHTML = list.map(c => `<option value="${c}"${c === (S.cur || "") ? " selected" : ""}>${c || "RM only"}</option>`).join("");
-  const r = rate(); $("#curTxt").textContent = S.cur ? (r ? `Local currency ${S.cur}: RM 1 ≈ ${localIn(r, S.cur)} · also shown beside RM` : `Local currency ${S.cur} (getting rate…)`) : "Abroad? Pick the local currency, or use “Find me” in Ask:";
+  const r = rate(); $("#curTxt").textContent = S.cur ? (r ? `Local currency ${S.cur}: RM 1 ≈ ${localIn(r, S.cur)} · also shown beside RM` : `Local currency ${S.cur} (getting rate…)`) : "Abroad? Pick the local currency, or use “Find me” in GPS:";
   if (!S.cur) entryCur = "RM"; $("#eCur").hidden = !S.cur || !r; $("#eCur").textContent = entryCur; $("#ePrice").placeholder = entryCur === "RM" ? "RM" : SYM[S.cur] || S.cur; loadFx(); }
 
 const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync server. Empty string = no live sync (link-sharing only)
@@ -339,8 +344,9 @@ function render(local = true){
     $("#prog").innerHTML = parts.map(p => `<span>${esc(p)}</span>`).join(""); }
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   onboard();
-  for (const t of ["people", "plan", "money", "pack", "tools", "ask"]) $("#tab-" + t).hidden = t !== tab;
+  for (const t of ["people", "plan", "money", "pack", "gps", "tools", "ask"]) $("#tab-" + t).hidden = t !== tab;
   if (tab === "tools") renderPhr();
+  if (tab === "gps" && !whereOpen && !window.__noAutoMap) whereShow();
   if (tab === "ask") renderAsk();
   aiLog();
   // people
@@ -673,7 +679,7 @@ function walkToday(){ const o = walkLog()[todayKey()] || {}; const km = Math.max
 function renderWalk(){ const el = $("#walkBody"); if (!el) return; const w = walkToday(), budget = w.km * TREAT_RM_PER_KM, r = rate(), goal = 10;
   $("#walkRate").textContent = S.cur && r ? `RM ${TREAT_RM_PER_KM}/km ≈ ${localIn(TREAT_RM_PER_KM * r, S.cur)}/km` : `RM ${TREAT_RM_PER_KM}/km`;
   const tier = w.km < 2 ? ["🥤", "a drink"] : w.km < 5 ? ["🍡", "a snack"] : w.km < 9 ? ["🍦", "a proper dessert"] : w.km < 14 ? ["🍰", "cake AND coffee"] : ["🍣", "a full dinner upgrade"];
-  el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:baseline"><span><b style="font-size:22px">${w.km} km</b> <span class="mut small">today · ~${w.steps.toLocaleString("en")} steps${w.fromSteps ? " (typed)" : ""}</span></span><b style="font-size:18px">${tier[0]} ${rm(budget)}</b></div><div class="walkbar"><i style="width:${Math.min(100, w.km / goal * 100)}%"></i></div><div class="mut small">${w.km === 0 ? "No distance yet — share your spot in People, or type your steps." : `Earned ${tier[1]}${S.cur && r ? ` · ≈ ${localIn(budget * r, S.cur)}` : ""}. ${w.km < goal ? `${(goal - w.km).toFixed(1)} km to the ${goal} km bonus.` : "10 km bonus unlocked 🎉"}`}</div>`; }
+  el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:baseline"><span><b style="font-size:22px">${w.km} km</b> <span class="mut small">today · ~${w.steps.toLocaleString("en")} steps${w.fromSteps ? " (typed)" : ""}</span></span><b style="font-size:18px">${tier[0]} ${rm(budget)}</b></div><div class="walkbar"><i style="width:${Math.min(100, w.km / goal * 100)}%"></i></div><div class="mut small">${w.km === 0 ? "No distance yet — share your spot above, or type your steps." : `Earned ${tier[1]}${S.cur && r ? ` · ≈ ${localIn(budget * r, S.cur)}` : ""}. ${w.km < goal ? `${(goal - w.km).toFixed(1)} km to the ${goal} km bonus.` : "10 km bonus unlocked 🎉"}`}</div>`; }
 $("#walkSet").onclick = () => { const n = parseInt(String($("#walkSteps").value).replace(/\D/g, ""), 10); if (!(n > 0)) return toast("Type your steps"); const o = walkLog(), k = todayKey(); o[k] = { ...(o[k] || {}), steps: n }; walkSave(o); $("#walkSteps").value = ""; renderWalk(); toast("Steps saved"); };
 $("#walkTreat").onclick = () => { const w = walkToday(); if (w.km <= 0) return toast("Walk first 😄"); const budget = w.km * TREAT_RM_PER_KM, r = rate(); $("#eName").value = `Treat 🍦 (${w.km} km walked)`; $("#ePrice").value = S.cur && r && entryCur === S.cur ? Math.round(budget * r) : budget.toFixed(2); tab = "money"; render(false); $("#eName").scrollIntoView({ behavior: "smooth", block: "center" }); toast("Filled in — adjust and tap Add"); };
 
