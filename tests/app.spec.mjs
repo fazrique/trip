@@ -478,6 +478,13 @@ test("get around: stations carry a type, chips filter by metro / bus", async ({ 
   await expect(page.locator("#transitBody .st-line").first()).toContainText("Shibuya Sta. (bus)");            // nearest bus stop first
   await page.click('#stTypes [data-st="all"]');
   await expect(page.locator("#transitBody .st-line")).toHaveCount(7);
+  await page.locator("#transitBody .st-line").first().locator("a.go").click();                                 // a route is open too
+  await expect(page.locator("#rtBody")).toBeVisible();
+  await expect(page.locator("#transitClose")).toBeVisible(); await page.click("#transitClose");               // ✕ clears the stations and the route together
+  await expect(page.locator("#transitBody .st-line")).toHaveCount(0); await expect(page.locator("#stTypes")).toHaveCount(0);
+  await expect(page.locator("#transitBody")).toContainText("Nearest train, metro"); await expect(page.locator("#rtBody")).toBeHidden();
+  await expect(page.locator("#transitClose")).toBeHidden(); await expect(page.locator("#transitGo")).toHaveText("Stations near me");
+  await page.click("#transitGo"); await expect(page.locator("#stTypes .chip")).toHaveCount(4);                 // and it works again after
 });
 
 test("what's near me: places from OpenStreetMap on an in-app map, Walk draws the route — no Maps links", async ({ page, context }) => {
