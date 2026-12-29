@@ -41,13 +41,16 @@ function fakeServer() {
       r.fulfill({ contentType: css ? "text/css" : "application/javascript", body: css ? "" : LEAFLET_STUB });
     });
     await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: "text/css", body: "" }));
-    await page.route(/overpass-api\.de/, r => /amenity|shop=/.test(r.request().postData() || "") ? r.fulfill({ json: { elements: [   // what's near me: places
+    await page.route(/overpass-api\.de/, r => !/railway/.test(r.request().postData() || "") ? r.fulfill({ json: { elements: [   // what's near me: places
       { type: "node", id: 21, lat: 35.6618, lon: 139.7010, tags: { name: "Ichiran Shibuya", amenity: "restaurant", cuisine: "ramen", opening_hours: "24/7" } },
       { type: "way", id: 22, center: { lat: 35.6630, lon: 139.7030 }, tags: { name: "Uobei Sushi", amenity: "restaurant", cuisine: "sushi" } },
       { type: "node", id: 23, lat: 35.6600, lon: 139.6990, tags: { amenity: "fast_food", brand: "Yoshinoya" } } ] } }) : r.fulfill({ json: { elements: [
       { type: "node", id: 1, lat: 35.6580, lon: 139.7016, tags: { name: "Shibuya", railway: "station", station: "subway" } },
       { type: "node", id: 2, lat: 35.6582, lon: 139.7018, tags: { name: "Shibuya", public_transport: "stop_position", train: "yes" } },
-      { type: "node", id: 3, lat: 35.6595, lon: 139.7005, tags: { name: "Shibuya Sta. (bus)", highway: "bus_stop", route_ref: "51;72" } },
+      { type: "node", id: 3, lat: 35.6610, lon: 139.7005, tags: { name: "Shibuya Sta. (bus)", highway: "bus_stop", route_ref: "51;72" } },
+      // 13 more bus stops right next door + a JR station 1.2 km out: the station must still make the list (the old code cut to the 12 nearest)
+      ...Array.from({ length: 13 }, (_, i) => ({ type: "node", id: 100 + i, lat: 35.6612 + 0.0003 * (i + 1), lon: 139.7005, tags: { name: `Dogenzaka ${i + 1}`, highway: "bus_stop" } })),
+      { type: "node", id: 4, lat: 35.6720, lon: 139.7005, tags: { name: "Harajuku", railway: "station", train: "yes" } },
       { type: "relation", id: 10, tags: { type: "route", route: "subway", ref: "G", name: "Ginza Line", colour: "#f39700" }, members: [{ type: "node", ref: 1 }] },
       { type: "relation", id: 11, tags: { type: "route", route: "train", ref: "JY", name: "Yamanote Line", colour: "#9acd32" }, members: [{ type: "node", ref: 2 }] } ] } }));
     await page.route(/nominatim\.openstreetmap\.org/, r => { const q = decodeURIComponent(new URL(r.request().url()).searchParams.get("q") || ""); r.fulfill({ json: /nowhere/i.test(q) ? [] : [{ lat: "35.7148", lon: "139.7967", display_name: "Senso-ji, Asakusa, Tokyo" }] }); });
@@ -362,8 +365,8 @@ test("get around: nearest stations merge platforms and show their lines; Walk ro
   await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
   await page.click("[data-t=gps]");
   await page.click("#transitGo");
-  await expect(page.locator("#transitBody .st-line")).toHaveCount(2);                             // Shibuya (station + stop position merged) and the bus stop
-  const sta = page.locator("#transitBody .st-line").filter({ hasText: "🚇" }), bus = page.locator("#transitBody .st-line").filter({ hasText: "🚌" });
+  await expect(page.locator("#transitBody .st-line")).toHaveCount(7);                             // Shibuya (station + stop position merged), Harajuku, and the nearest bus stops
+  const sta = page.locator("#transitBody .st-line").filter({ hasText: "🚇" }), bus = page.locator("#transitBody .st-line").filter({ hasText: "Shibuya Sta. (bus)" });
   await expect(sta).toContainText("Shibuya"); await expect(sta).toContainText("min walk");
   await expect(sta.locator(".ln")).toHaveCount(2);                                                 // Ginza + Yamanote, from both merged nodes
   await expect(sta.locator(".ln")).toContainText(["G", "JY"]);
@@ -462,14 +465,18 @@ test("get around: stations carry a type, chips filter by metro / bus", async ({ 
   const s = fakeServer(); await open(page, s);
   await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
   await page.click("[data-t=gps]"); await page.click("#transitGo");
-  await expect(page.locator("#stTypes .chip")).toHaveCount(3);                                                  // All · Metro 1 · Bus 1
-  await expect(page.locator("#stTypes")).toContainText("Metro"); await expect(page.locator("#stTypes")).toContainText("Bus");
+  await expect(page.locator("#stTypes .chip")).toHaveCount(4);                                                  // All · Metro 1 · Train 1 · Bus 14
+  await expect(page.locator("#stTypes")).toContainText("Metro"); await expect(page.locator("#stTypes")).toContainText("Train"); await expect(page.locator("#stTypes")).toContainText("Bus");
   await expect(page.locator('#transitBody .st-line[data-mode="metro"]')).toContainText("Metro ·");
-  await page.click('#stTypes [data-st="bus"]');
+  await expect(page.locator('#transitBody .st-line[data-mode="train"]')).toContainText("Harajuku");               // 1.2 km away, behind 14 bus stops, still shown in All
+  await page.click('#stTypes [data-st="train"]');
   await expect(page.locator("#transitBody .st-line")).toHaveCount(1);
-  await expect(page.locator("#transitBody .st-line")).toContainText("Shibuya Sta. (bus)");
+  await expect(page.locator("#transitBody .st-line")).toContainText("Train · 1.2 km");
+  await page.click('#stTypes [data-st="bus"]');
+  await expect(page.locator("#transitBody .st-line")).toHaveCount(8);                                            // capped at 8 per type
+  await expect(page.locator("#transitBody .st-line").first()).toContainText("Shibuya Sta. (bus)");            // nearest bus stop first
   await page.click('#stTypes [data-st="all"]');
-  await expect(page.locator("#transitBody .st-line")).toHaveCount(2);
+  await expect(page.locator("#transitBody .st-line")).toHaveCount(7);
 });
 
 test("what's near me: places from OpenStreetMap on an in-app map, Walk draws the route — no Maps links", async ({ page, context }) => {
