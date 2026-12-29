@@ -109,6 +109,11 @@
   .card{transition:border-color .2s,transform .2s}.card:has(input:focus){border-color:var(--line2)}
   .tabs button.on{animation:pop .22s ease}@keyframes pop{0%{transform:scale(.96)}60%{transform:scale(1.02)}100%{transform:none}}
   .sub .flag{font-size:16px;line-height:1}
+  .st-line{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.st-line:first-child{border:0;padding-top:4px}.st-line .ic2{font-size:20px;width:26px;text-align:center;flex:none}.st-line b{display:block;font-size:14px}.st-line small{color:var(--mut)}.st-line .lines{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}.st-line .ln{font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;background:var(--bg2);border:1px solid var(--line2);color:var(--txt)}.st-line .go{margin-left:auto;flex:none;text-decoration:none;border:1px solid var(--line2);border-radius:999px;padding:6px 12px;font-weight:700;color:var(--acc);font-size:13px}
+  #glance{position:fixed;inset:0;z-index:200;background:#000;color:#fff;display:flex;flex-direction:column;justify-content:center;padding:6vh 7vw;gap:2.2vh;cursor:pointer;user-select:none}#glance[hidden]{display:none}
+  .gl-time{font-size:min(26vw,22vh);font-weight:900;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}.gl-date{font-size:min(5vw,3vh);color:#9aa3b2;font-weight:700;margin-top:-1vh}
+  .gl-row{display:flex;flex-direction:column;gap:.4vh;border-top:1px solid #1e2430;padding-top:1.6vh}.gl-k{font-size:min(3.6vw,2.2vh);letter-spacing:.14em;text-transform:uppercase;color:var(--acc);font-weight:800}.gl-v{font-size:min(7.5vw,5vh);font-weight:800;line-height:1.15;letter-spacing:-.02em}.gl-v small{display:block;font-size:.55em;color:#9aa3b2;font-weight:600;margin-top:.3vh}
+  .gl-hint{position:absolute;bottom:2vh;left:0;right:0;text-align:center;font-size:12px;color:#4b5261}
   .trail-stat{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}.trail-stat div b{display:block;font-size:20px;letter-spacing:-.02em}.trail-stat div small{color:var(--mut);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em}
   .pin.trail{width:14px;height:14px;border-width:2px;font-size:0}.pin.trail.end{background:var(--acc)}
   .empty{text-align:center;padding:16px 8px 10px;color:var(--mut)}.empty .ic{font-size:36px;display:block;margin-bottom:6px;line-height:1}.empty b{display:block;color:var(--txt);font-size:15px;margin-bottom:3px;letter-spacing:-.01em}.empty p{margin:0;font-size:13px;line-height:1.5}.empty .acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:12px}.empty .acts button{padding:8px 14px;font-size:13.5px}
@@ -185,6 +190,10 @@
       </div></div>
     <h2>Around you</h2>
     <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Shows food, toilets, ATMs around you and sets the local currency.</div></div>
+    <div class="card" id="transitCard"><div class="ch"><span class="ic">🚇</span><b>Get around</b><button class="ghost small" id="transitGo" style="margin-left:auto">Stations near me</button></div>
+      <div id="transitBody" class="mut small">Nearest train, metro, tram and bus stops with their lines — from OpenStreetMap, no account needed.</div>
+      <div class="row" style="gap:6px;margin-top:10px"><input id="transitTo" placeholder="Where to? (place or address)" style="flex:1;min-width:0"><button class="small" id="transitDir">Route</button></div>
+      <div class="chips" id="transitChips" style="margin-top:8px"></div></div>
     <h2>Moving</h2>
     <div class="card" id="trailCard"><div class="ch"><span class="ic">🧵</span><b>Today's route</b><span class="mut small" id="trailMeta" style="margin-left:auto"></span></div>
       <div class="chips" id="trailDays"></div>
@@ -197,7 +206,10 @@
   </section>
 
   <section id="tab-tools" hidden>
-    <h2 style="margin-top:4px">Say it</h2>
+    <h2 style="margin-top:4px">Keep an eye</h2>
+    <div class="card" id="glanceCard"><div class="ch"><span class="ic">⌚</span><b>Glance mode</b><button class="small" id="glanceOn" style="margin-left:auto">Open</button></div>
+      <p class="mut small" style="margin:0">Big-text, always-on screen: the time, your next stop, how far the group is and today's spend. Prop the phone up, or open this trip's link on a watch or any spare device. Long-press the app icon for a shortcut.</p></div>
+    <h2>Say it</h2>
     <div class="card" id="phrCard"><div class="ch"><span class="ic">🗣️</span><b>Phrasebook</b><span class="mut small" style="margin-left:auto">works offline</span></div>
       <div class="chips" id="phrLangs"></div>
       <p class="mut small" style="margin:8px 0 6px">Tap a phrase to show it big to the shopkeeper. 🔊 says it out loud.</p>
@@ -240,6 +252,11 @@
   <div class="row" style="margin-top:6px"><input id="whoNew" placeholder="Someone else — your name" style="flex:1"><button class="p" id="whoAdd">Join</button></div><button class="ghost small" id="whoLater" style="align-self:center">Later</button></div>
 <button id="oldReset" hidden></button><div class="sheet" id="sheet"><button class="p" id="waShare">💬 Send summary to WhatsApp</button><button id="copy">📋 Copy summary</button><button id="share">🔗 Copy trip link</button><button class="ghost" id="sheetClose">Close</button></div>
 <div class="bar"><button class="p" id="shareBtn">Share</button><button id="export">Export</button><button class="ghost" id="reset">My trips</button></div>
+<div id="glance" hidden><div class="gl-time" id="glTime">--:--</div><div class="gl-date" id="glDate"></div>
+  <div class="gl-row"><span class="gl-k">Next</span><div class="gl-v" id="glNext">—</div></div>
+  <div class="gl-row"><span class="gl-k">Group</span><div class="gl-v" id="glGroup">—</div></div>
+  <div class="gl-row"><span class="gl-k">Spent</span><div class="gl-v" id="glSpent">—</div></div>
+  <div class="gl-hint">tap to exit</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -398,7 +415,7 @@ function render(local = true){
   const b = balances(); $("#balances").innerHTML = S.people.map(p => `<div class="bal"><span>${esc(p)}</span><span class="${b[p] > 0.005 ? "pos" : b[p] < -0.005 ? "neg" : "mut"}">${b[p] > 0.005 ? "gets back " : b[p] < -0.005 ? "owes " : ""}${rmx(Math.abs(b[p]))}</span></div>`).join("") || empty("⚖️", "Nothing to balance yet", "Add the group on the People tab and expenses will split automatically.", '<button class="ghost" data-act="people">Add people</button>');
   renderCur();
   const st = settle(); $("#settle").innerHTML = st.length ? st.map(([a, c, v]) => `<div class="settle"><span>${esc(a)} → ${esc(c)}</span><b>${rmx(v)}</b></div>`).join("") + `<p class="mut small" style="margin:6px 0 0">${st.length} transfer${st.length > 1 ? "s" : ""} and everyone is square.</p>` : empty("🎉", "All square", S.expenses.length ? "Nobody owes anyone. Enjoy." : "Settle-up shows up here once there are expenses.");
-  renderWalk(); renderTrail();
+  renderWalk(); renderTrail(); transitChips();
   // pack
   const done = S.pack.filter(k => k.done).length;
   const shown = S.pack.map((k, i) => ({ ...k, i })).filter(k => packFilter === "all" || !k.who || k.who === me);
@@ -525,7 +542,7 @@ $("#eWho").onclick = e => { const w = e.target.dataset.w; if (!w) return; e.targ
 const addExp = () => { const n = $("#eName").value.trim(), a = parseFloat(String($("#ePrice").value).replace(/[^\d.]/g, "")); if (!S.people.length) return toast("Add people first"); if (!n || !(a > 0)) return toast("Need a name and amount");
   const w = [...document.querySelectorAll("#eWho .chip.on")].map(c => c.dataset.w); if (!w.length) return toast("Pick who shared it");
   const r = rate(), local = entryCur !== "RM" && r; const amt = local ? a / r : a;
-  const rec = { name: n, amount: Math.round(amt * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w }; if (local) rec.orig = { cur: entryCur, amt: a };
+  const rec = { name: n, amount: Math.round(amt * 100) / 100, payer: $("#ePayer").value, who: w.length === S.people.length ? [] : w, at: editExp != null && S.expenses[editExp]?.at || Date.now() }; if (local) rec.orig = { cur: entryCur, amt: a };
   if (splitOn) { const sh = computeShares(w, rec.amount, local ? r : 1); if (sh.error) return toast(sh.error); rec.shares = sh.shares; rec.who = Object.keys(sh.shares); }
   if (editExp != null && S.expenses[editExp]) { S.expenses[editExp] = rec; logIt(`edited expense ${n}`); editExp = null; $("#eAdd").textContent = "Add"; $("#eCancel").hidden = true; } else { S.expenses.push(rec); logIt(`added expense ${n} ${rm(rec.amount)} (${rec.payer} paid)`); }
   $("#eName").value = ""; $("#ePrice").value = ""; payerTouched = false; $("#rcpStatus").hidden = true; splitOn = false; document.querySelectorAll("#eShares input").forEach(i => i.value = ""); render(); };
@@ -809,6 +826,53 @@ function drawTrail(){ if (!whereMap || !window.L) return; const L = window.L; if
 $("#trailDays").onclick = e => { const c = e.target.closest("[data-d]"); if (!c) return; trailDay = c.dataset.d; renderTrail(); if (trailShown) drawTrail(); };
 $("#trailShow").onclick = async () => { trailShown = !trailShown; if (trailShown && !whereOpen) await whereShow(); renderTrail(); drawTrail(); if (trailShown) $("#whereMap").scrollIntoView({ behavior: "smooth", block: "center" }); };
 $("#trailClear").onclick = () => { const o = trailLoad(), k = trailDay || todayKey(), kept = o[k]; if (!kept) return; delete o[k]; trailSave(o); renderTrail(); drawTrail(); toast("Route cleared", () => { const o2 = trailLoad(); o2[k] = kept; trailSave(o2); renderTrail(); drawTrail(); }); };
+
+// ---------- Get around: nearest stations + lines (OpenStreetMap / Overpass), directions via maps ----------
+const OVERPASS = "https://overpass-api.de/api/interpreter", NOMINATIM = "https://nominatim.openstreetmap.org/search";
+const gpsOnce = () => new Promise((ok, bad) => { const p = mySpot || (here && placeAt > Date.now() - 10 * 60000 ? here : null); if (p) return ok(p); if (!navigator.geolocation) return bad(new Error("No GPS on this device")); navigator.geolocation.getCurrentPosition(pos => ok({ lat: +pos.coords.latitude.toFixed(5), lon: +pos.coords.longitude.toFixed(5) }), e => bad(new Error(e.code === 1 ? "Location blocked. Allow location for this site in your browser settings." : "Couldn't get your location.")), { maximumAge: 120000, timeout: 12000 }); });
+const modeIcon = t => t.station === "subway" || t.subway === "yes" || t.railway === "subway_entrance" ? "🚇" : t.railway === "tram_stop" || t.tram === "yes" ? "🚊" : t.highway === "bus_stop" || t.bus === "yes" ? "🚌" : t.monorail === "yes" ? "🚝" : "🚆";
+const routeIcon = r => ({ subway: "🚇", light_rail: "🚈", tram: "🚊", bus: "🚌", monorail: "🚝", ferry: "⛴️" })[r] || "🚆";
+async function transitFind(){ const b = $("#transitGo"), body = $("#transitBody"); b.disabled = true; body.textContent = "Locating…"; let p;
+  try { p = await gpsOnce(); } catch (e) { body.textContent = e.message; b.disabled = false; return; }
+  body.textContent = "Looking up stations…";
+  const q = `[out:json][timeout:20];(nwr(around:900,${p.lat},${p.lon})[railway~"^(station|halt|tram_stop)$"];nwr(around:900,${p.lat},${p.lon})[public_transport=station];node(around:900,${p.lat},${p.lon})[public_transport=stop_position];node(around:450,${p.lat},${p.lon})[highway=bus_stop];)->.s;.s out center tags;rel(bn.s)[type=route][route~"^(subway|train|light_rail|tram|monorail|bus|ferry)$"];out body;`;
+  let j; try { const r = await fetch(OVERPASS, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } }); if (!r.ok) throw 0; j = await r.json(); } catch (e) { body.textContent = "Station lookup didn't answer. Try again in a minute, or use the Route box below."; b.disabled = false; return; }
+  const els = j.elements || [], routes = els.filter(e => e.type === "relation"), nodes = els.filter(e => e.type !== "relation" && e.tags && e.tags.name);
+  const linesOf = id => routes.filter(r => (r.members || []).some(m => m.ref === id)).map(r => ({ ref: r.tags.ref || r.tags.name || "", name: r.tags.name || "", mode: r.tags.route, col: r.tags.colour || "" }));
+  const groups = new Map();                                                                    // merge platforms / entrances / stop positions that share a name
+  for (const e of nodes) { const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if (la == null) continue; const key = e.tags.name.toLowerCase().replace(/\s+/g, " ").trim(); const g = groups.get(key) || { name: e.tags.name, lat: la, lon: lo, tags: {}, lines: new Map(), d: Infinity };
+    const d = dist(p, { lat: la, lon: lo }); if (d < g.d) { g.d = d; g.lat = la; g.lon = lo; } Object.assign(g.tags, e.tags); for (const l of linesOf(e.id)) { const k = (l.ref || l.name) + "|" + l.mode; if (k !== "|" + l.mode && !g.lines.has(k)) g.lines.set(k, l); }
+    for (const rr of String(e.tags.route_ref || "").split(/[;,]\s*/).filter(Boolean)) if (!g.lines.has(rr + "|bus")) g.lines.set(rr + "|bus", { ref: rr, mode: "bus" }); groups.set(key, g); }
+  const list = [...groups.values()].sort((a, b) => a.d - b.d).slice(0, 7);
+  body.innerHTML = list.length ? list.map(g => { const ls = [...g.lines.values()].slice(0, 8); return `<div class="st-line"><span class="ic2">${modeIcon(g.tags)}</span><div><b>${esc(g.name)}</b><small>${distTxt(g.d)} · ~${Math.max(1, Math.round(g.d / 80))} min walk</small>${ls.length ? `<div class="lines">${ls.map(l => `<span class="ln" ${l.col ? `style="border-color:${esc(l.col)};box-shadow:inset 0 0 0 1px ${esc(l.col)}"` : ""}>${routeIcon(l.mode)} ${esc(l.ref || l.name)}</span>`).join("")}</div>` : ""}</div><a class="ghost small go" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${p.lat},${p.lon}&destination=${g.lat},${g.lon}&travelmode=walking">Walk</a></div>`; }).join("") : `<div class="mut small">No stations within about 1 km. Use the Route box below — it opens transit directions from where you are.</div>`;
+  b.textContent = "Refresh"; b.disabled = false; }
+function transitChips(){ const el = $("#transitChips"); if (!el) return; const nowHM = new Date().toTimeString().slice(0, 5), st = S.stops.filter(x => x.day === todayKey() && (x.time || "99") >= nowHM).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")).slice(0, 3);
+  el.innerHTML = st.map(x => `<span class="chip" data-to="${esc(x.name)}">→ ${esc(x.name)}${x.time ? ` <span class="mut">${esc(x.time)}</span>` : ""}</span>`).join(""); }
+async function transitRoute(to){ to = (to || "").trim(); if (!to) return toast("Type where you want to go"); const b = $("#transitDir"); b.disabled = true; let p = null; try { p = await gpsOnce(); } catch (e) {}
+  let dest = encodeURIComponent(to); try { const ctx = here?.city ? `${to}, ${here.city}` : to; const r = await fetch(`${NOMINATIM}?format=json&limit=1&q=${encodeURIComponent(ctx)}`, { headers: { Accept: "application/json" } }); const a = await r.json(); if (a[0]) dest = `${a[0].lat},${a[0].lon}`; } catch (e) {}
+  const url = `https://www.google.com/maps/dir/?api=1${p ? `&origin=${p.lat},${p.lon}` : ""}&destination=${dest}&travelmode=transit`; b.disabled = false; window.open(url, "_blank", "noopener"); }
+$("#transitGo").onclick = transitFind; $("#transitDir").onclick = () => transitRoute($("#transitTo").value); $("#transitTo").onkeydown = e => { if (e.key === "Enter") transitRoute(e.target.value); };
+$("#transitChips").onclick = e => { const c = e.target.closest("[data-to]"); if (c) { $("#transitTo").value = c.dataset.to; transitRoute(c.dataset.to); } };
+
+// ---------- Glance mode: always-on big-text screen (lock screen / desk / watch via link) ----------
+let glanceT = null, glanceLock = null;
+function glanceRender(){ const now = new Date(), nowHM = now.toTimeString().slice(0, 5); $("#glTime").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); $("#glDate").textContent = now.toLocaleDateString("en-MY", { weekday: "long", day: "numeric", month: "short" }) + (S.name ? ` · ${S.name}` : "");
+  const today = todayKey(), st = S.stops.filter(x => x.day === today).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")), next = st.find(x => (x.time || "99") >= nowHM);
+  let nx = "Nothing planned today"; if (next) { let when = next.time ? next.time : "anytime"; if (next.time) { const [h, m] = next.time.split(":").map(Number); const mins = h * 60 + m - (now.getHours() * 60 + now.getMinutes()); when = mins <= 0 ? "now" : mins < 60 ? `in ${mins} min` : `in ${Math.floor(mins / 60)} h ${mins % 60 ? (mins % 60) + " min" : ""}`.trim(); } nx = `${esc(next.name)}<small>${esc(when)}${next.time ? ` · ${esc(next.time)}` : ""}${next.note ? ` · ${esc(next.note.slice(0, 40))}` : ""}</small>`; } else if (st.length) nx = `Done for today<small>${st.length} stop${st.length > 1 ? "s" : ""} ✓</small>`;
+  $("#glNext").innerHTML = nx;
+  const cut = Date.now() - 15 * 60000, others = Object.entries(whereLoc.people || {}).filter(([n, v]) => n !== me && v.at > cut), me0 = mySpot || whereLoc.people?.[me]; let gr = "Nobody sharing right now";
+  if (me0 && others.length) { const far = others.map(([n, v]) => ({ n, d: dist(me0, v) })).sort((a, b) => b.d - a.d); gr = far.length === 1 ? `${esc(far[0].n)} ${distTxt(far[0].d)} away` : `${esc(far[0].n)} furthest, ${distTxt(far[0].d)}<small>${others.length} sharing · nearest ${esc(far[far.length - 1].n)} ${distTxt(far[far.length - 1].d)}</small>`; }
+  else if (others.length) gr = `${others.length} sharing<small>${others.map(o => o[0]).join(", ")}</small>`;
+  if (whereLoc.meet && me0) gr += `<small>📍 meet point ${distTxt(dist(me0, whereLoc.meet))}</small>`;
+  $("#glGroup").innerHTML = gr;
+  const ex = S.expenses || [], tod = ex.filter(e => e.at && new Date(e.at - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) === today), tot = ex.reduce((a, e) => a + e.amount, 0), tt = tod.reduce((a, e) => a + e.amount, 0);
+  $("#glSpent").innerHTML = `${rm(tt)} today<small>${rm(tot)} whole trip${S.people.length ? ` · ${rm(tot / S.people.length)} each` : ""}</small>`; }
+async function glanceTick(){ clearTimeout(glanceT); if ($("#glance").hidden) return; try { await Promise.all([pull(), whereFetch()]); } catch (e) {} glanceRender(); glanceT = setTimeout(glanceTick, 30000); }
+async function glanceOpen(){ $("#glance").hidden = false; document.body.style.overflow = "hidden"; glanceRender(); try { glanceLock = await navigator.wakeLock?.request("screen"); } catch (e) {} glanceTick(); const u = new URL(location.href); if (!u.searchParams.has("glance")) { u.searchParams.set("glance", "1"); history.replaceState(null, "", u); } }
+function glanceClose(){ $("#glance").hidden = true; document.body.style.overflow = ""; clearTimeout(glanceT); try { glanceLock?.release(); } catch (e) {} glanceLock = null; const u = new URL(location.href); u.searchParams.delete("glance"); history.replaceState(null, "", u); }
+$("#glanceOn").onclick = glanceOpen; $("#glance").onclick = glanceClose; setInterval(() => { if (!$("#glance").hidden) glanceRender(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#glance").hidden) { glanceTick(); navigator.wakeLock?.request("screen").then(l => glanceLock = l).catch(() => {}); } });
+if (new URLSearchParams(location.search).has("glance")) setTimeout(glanceOpen, 300);
 
 // ---------- Phrasebook (offline) ----------
 const PH_EN = [
