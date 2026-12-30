@@ -114,7 +114,7 @@
   .rt-sum{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.rt-sum b{font-size:22px;letter-spacing:-.02em}.rt-sum .mut{font-size:13px}
   .rt-it{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px;cursor:pointer}.rt-it.on{border-color:var(--acc);background:var(--accA)}.rt-it .legs{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px}
   .rt-leg{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);font-size:13px}.rt-leg:first-child{border:0}.rt-leg .ic2{width:24px;text-align:center;flex:none;font-size:17px}.rt-leg b{font-size:13px}.rt-leg small{color:var(--mut);display:block}
-  .ln.lc{color:#000;border:0}.rt-step{display:flex;gap:8px;padding:5px 0;font-size:13px;border-top:1px solid var(--line)}.rt-step:first-child{border:0}.rt-step span:last-child{margin-left:auto;color:var(--mut);white-space:nowrap}
+  .ln.lc{color:#000;border:0}.car-tip{font-size:12px;margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.car-tip a{color:var(--acc);text-decoration:none;font-weight:700}.car-form{margin:6px 0 2px;padding:8px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);font-size:13px}.car-form input,.car-form select{padding:6px 8px;font-size:13px}.rt-step{display:flex;gap:8px;padding:5px 0;font-size:13px;border-top:1px solid var(--line)}.rt-step:first-child{border:0}.rt-step span:last-child{margin-left:auto;color:var(--mut);white-space:nowrap}
   #glance{position:fixed;inset:0;z-index:200;background:#000;color:#fff;display:flex;flex-direction:column;justify-content:center;padding:6vh 7vw;gap:2.2vh;cursor:pointer;user-select:none}#glance[hidden]{display:none}
   .gl-time{font-size:min(26vw,22vh);font-weight:900;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}.gl-date{font-size:min(5vw,3vh);color:#9aa3b2;font-weight:700;margin-top:-1vh}
   .gl-row{display:flex;flex-direction:column;gap:.4vh;border-top:1px solid #1e2430;padding-top:1.6vh}.gl-k{font-size:min(3.6vw,2.2vh);letter-spacing:.14em;text-transform:uppercase;color:var(--acc);font-weight:800}.gl-v{font-size:min(7.5vw,5vh);font-weight:800;line-height:1.15;letter-spacing:-.02em}.gl-v small{display:block;font-size:.55em;color:#9aa3b2;font-weight:600;margin-top:.3vh}
@@ -233,7 +233,8 @@
   <section id="tab-ask" hidden>
     <div class="card ai"><b>✨ Ask about this trip</b><p class="mut small" style="margin:4px 0 0">It knows your plan, people, money and pack list. Try: "who still owes who?", "food near Penang Hill?", "what if it rains on day 2?"</p></div>
     <div id="askLog"></div>
-    <div class="card"><div class="row"><input id="askQ" placeholder="Ask anything…" style="flex:1" autocomplete="off"><button class="p" id="askGo">Ask</button></div>
+    <div class="card"><div class="row"><input id="askQ" placeholder="Ask anything…" style="flex:1" autocomplete="off"><button class="ghost" id="lensBtn" title="Point & ask: photo a menu, sign or machine">📷</button><button class="p" id="askGo">Ask</button></div><input type="file" id="lensImg" accept="image/*" capture="environment" hidden>
+      <p class="mut small" style="margin:6px 0 0">📷 <b>Point &amp; ask</b> — snap a menu, sign, ticket machine or label: it reads it, translates, converts prices to RM. Type a question first to ask about the photo.</p>
       <div class="row" style="margin-top:8px;justify-content:space-between"><div class="chips" id="askSugg"></div><button class="ghost small" id="askClear">Clear</button></div></div>
   </section>
 
@@ -292,7 +293,7 @@ function renderCur(){ const list = ["", ...new Set(Object.values(CUR))].sort(); 
   if (!S.cur) entryCur = "RM"; $("#eCur").hidden = !S.cur || !r; $("#eCur").textContent = entryCur; $("#ePrice").placeholder = entryCur === "RM" ? "RM" : SYM[S.cur] || S.cur; loadFx(); }
 
 const API = "https://trip-sync-01l7.onrender.com";     // ← your trip-sync server. Empty string = no live sync (link-sharing only)
-const blank = () => ({ name: "", from: "", to: "", cur: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [], log: [], bookings: [] });
+const blank = () => ({ name: "", from: "", to: "", cur: "", days: 1, people: [], stops: [], expenses: [], pack: [], ai: [], budget: [], log: [], bookings: [], cars: [] });
 let S = blank(), tab = "plan";
 let code = "", version = 0, syncState = "off", pushT = null;
 let payerTouched = false, me = localStorage.getItem("me") || "", editStop = null, editExp = null, packFilter = "all", installEvt = null, inlineDay = null, openPast = new Set(), splitOn = false;
@@ -669,7 +670,7 @@ function tripSummary(){
 function renderAsk(){
   const h = askHist();
   $("#askLog").innerHTML = h.map(m => `<div class="msg ${m.role === "user" ? "u" : "a"}">${esc(m.content)}</div>`).join("");
-  const sugg = ["Who still owes who?", "How much have we spent on food?", S.stops.length ? "How do we get between day 1 stops, and what's the fare?" : "What should we not miss here?", "Is day 1 too packed?", "Any cheap eats near our stops?"];
+  const sugg = lensSugg.length ? lensSugg : ["Who still owes who?", "How much have we spent on food?", S.stops.length ? "How do we get between day 1 stops, and what's the fare?" : "What should we not miss here?", "Is day 1 too packed?", "Any cheap eats near our stops?"];
   $("#askSugg").innerHTML = sugg.slice(0, 3).map(q => `<span class="chip" data-q="${esc(q)}">${esc(q)}</span>`).join("");
   $("#askLog").scrollIntoView({ block: "end" });
 }
@@ -941,14 +942,25 @@ async function routeOsrm(o, d){ const r = await fetch(`${OSRM}/routed-${rtMode}/
   $("#rtSum").innerHTML = `<div class="rt-sum"><b>${mins(rt.duration)}</b><span class="mut">${distTxt(rt.distance)} · ${rtMode === "foot" ? "walking" : "cycling"} · to ${esc(d.name)}</span></div>`;
   $("#rtSteps").innerHTML = steps.map(st => `<div class="rt-step"><span>${esc(osrmVerb(st))}${st.name ? ` onto ${esc(st.name)}` : ""}</span><span>${st.maneuver.type === "arrive" ? "" : distTxt(st.distance)}</span></div>`).join("");
   try { await rtMapReady(); rtDraw([{ pts, walk: rtMode === "foot" }], o, d); } catch (e) { toast("Map offline — steps still work"); } }
+// Which car: there is no open dataset of "board car 3 to be at the stairs" — so the group builds its own. A tip is keyed by line + the stop you get off at, saved on the trip (synced to everyone) and on this phone (kept across trips).
+const carKey = l => `${(l.routeShortName || l.displayName || l.routeLongName || "").trim().toLowerCase()}|${(l.to?.name || "").trim().toLowerCase()}`;
+const carLocal = () => { try { return JSON.parse(localStorage.getItem("carTips") || "[]"); } catch (e) { return []; } };
+const carFind = l => { const k = carKey(l); return [...(S.cars || []), ...carLocal()].filter(t => t.key === k).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; };
+function carHtml(l){ const t = carFind(l), k = carKey(l); if (!k.endsWith("|") && !k.startsWith("|")) return t ? `<div class="car-tip"><span>🚃 <b>Car ${esc(t.car)}${t.of ? ` of ${esc(t.of)}` : ""}</b>${t.pos ? ` · ${esc(t.pos)}` : ""}${t.why ? ` — ${esc(t.why)}` : ""}</span><small class="mut">${esc(t.by || "")}</small> <a href="#" class="small" data-carset="${esc(k)}" data-line="${esc(l.routeShortName || l.displayName || "")}" data-stop="${esc(l.to?.name || "")}">edit</a></div>` : `<div class="car-tip mut"><a href="#" data-carset="${esc(k)}" data-line="${esc(l.routeShortName || l.displayName || "")}" data-stop="${esc(l.to?.name || "")}">🚃 Which car? add a tip</a></div>`; return ""; }
+function carForm(a){ const old = [...(S.cars || []), ...carLocal()].find(t => t.key === a.dataset.carset) || {}; const box = document.createElement("div"); box.className = "car-form";
+  box.innerHTML = `<b>🚃 ${esc(a.dataset.line)} → get off at ${esc(a.dataset.stop)}</b><div class="row" style="margin-top:6px"><input id="cfCar" inputmode="numeric" placeholder="Car" value="${esc(old.car || "")}" style="width:64px"><span class="mut">of</span><input id="cfOf" inputmode="numeric" placeholder="10" value="${esc(old.of || "")}" style="width:64px"><select id="cfPos" style="width:auto"><option value="">position</option>${["front", "middle", "rear"].map(p => `<option${old.pos === p ? " selected" : ""}>${p}</option>`).join("")}</select></div><input id="cfWhy" placeholder="Why — exit A2, stairs to Ginza line, lift…" value="${esc(old.why || "")}" style="margin-top:6px"><div class="row" style="margin-top:6px;justify-content:flex-end"><button class="ghost small" data-cf="cancel">Cancel</button><button class="p small" data-cf="save">Save for the group</button></div>`;
+  a.closest(".car-tip").replaceWith(box); box.querySelector("#cfCar").focus();
+  box.onclick = e => { const act = e.target.dataset.cf; if (!act) return; if (act === "save") { const car = box.querySelector("#cfCar").value.trim(); if (!car) return toast("Which car number?"); const tip = { key: a.dataset.carset, line: a.dataset.line, stop: a.dataset.stop, car, of: box.querySelector("#cfOf").value.trim(), pos: box.querySelector("#cfPos").value, why: box.querySelector("#cfWhy").value.trim().slice(0, 80), by: me || "", at: Date.now() };
+      S.cars = (S.cars || []).filter(t => t.key !== tip.key).concat(tip).slice(-200); changed(); try { localStorage.setItem("carTips", JSON.stringify(carLocal().filter(t => t.key !== tip.key).concat(tip).slice(-300))); } catch (e) {} toast("Saved — everyone on the trip sees it"); }
+    if (rtLast && rtLast.its) renderIt(rtLast.i || 0); else box.remove(); }; }
 async function routeTransit(o, d){ const r = await fetch(`${TRANSITOUS}?fromPlace=${o.lat},${o.lon}&toPlace=${d.lat},${d.lon}&numItineraries=4`); const j = await r.json(); const its = (j.itineraries || []).slice(0, 4);
   if (!its.length) { $("#rtSum").innerHTML = `<div class="rt-sum"><b>No timetable here yet</b><span class="mut">The open transit data doesn't cover this area. Walk/Cycle still work in-app; for buses and trains use Maps.</span></div>`; $("#rtSteps").innerHTML = ""; try { await rtMapReady(); rtDraw([], o, d); } catch (e) {} return; }
   rtLast = { its, o, d }; renderIt(0); }
-function renderIt(i){ const { its, o, d } = rtLast, it = its[i];
+function renderIt(i){ const { its, o, d } = rtLast, it = its[i]; rtLast.i = i;
   $("#rtSum").innerHTML = `<div class="rt-sum"><b>${mins(it.duration)}</b><span class="mut">${hhmm(it.startTime)} → ${hhmm(it.endTime)} · ${it.transfers ? `${it.transfers} transfer${it.transfers > 1 ? "s" : ""}` : "no transfers"} · to ${esc(d.name)}</span></div>`
     + its.map((x, k) => `<div class="rt-it${k === i ? " on" : ""}" data-it="${k}"><div class="row" style="justify-content:space-between"><b>${mins(x.duration)}</b><span class="mut small">${hhmm(x.startTime)} → ${hhmm(x.endTime)}</span></div><div class="legs">${x.legs.map(l => l.mode === "WALK" ? `<span class="mut small">🚶${Math.round(l.duration / 60)}</span>` : `<span class="ln lc" style="background:#${esc(l.routeColor || "888")};color:#${esc(l.routeTextColor || "000")}">${legIcon(l.mode)} ${esc(l.routeShortName || l.displayName || l.mode)}</span>`).join('<span class="mut">›</span>')}</div></div>`).join("");
   $("#rtSteps").innerHTML = it.legs.map(l => l.mode === "WALK" ? `<div class="rt-leg"><span class="ic2">🚶</span><div><b>Walk ${mins(l.duration)}</b><small>${esc(l.from?.name === "START" ? "from here" : l.from?.name || "")} → ${esc(l.to?.name === "END" ? esc(d.name) : l.to?.name || "")}${l.distance ? ` · ${distTxt(l.distance)}` : ""}</small></div></div>`
-    : `<div class="rt-leg"><span class="ic2">${legIcon(l.mode)}</span><div><b><span class="ln lc" style="background:#${esc(l.routeColor || "888")};color:#${esc(l.routeTextColor || "000")}">${esc(l.routeShortName || l.displayName || "")}</span> ${esc(l.headsign ? "→ " + l.headsign : l.routeLongName || "")}</b><small>${hhmm(l.startTime)} ${esc(l.from?.name || "")} → ${hhmm(l.endTime)} ${esc(l.to?.name || "")} · ${mins(l.duration)}${l.agencyName ? ` · ${esc(l.agencyName)}` : ""}</small></div></div>`).join("");
+    : `<div class="rt-leg"><span class="ic2">${legIcon(l.mode)}</span><div><b><span class="ln lc" style="background:#${esc(l.routeColor || "888")};color:#${esc(l.routeTextColor || "000")}">${esc(l.routeShortName || l.displayName || "")}</span> ${esc(l.headsign ? "→ " + l.headsign : l.routeLongName || "")}</b><small>${hhmm(l.startTime)} ${esc(l.from?.name || "")} → ${hhmm(l.endTime)} ${esc(l.to?.name || "")} · ${mins(l.duration)}${l.agencyName ? ` · ${esc(l.agencyName)}` : ""}</small>${carHtml(l)}</div></div>`).join("");
   rtMapReady().catch(() => null).then(m => m && rtDraw(it.legs.map(l => ({ pts: l.legGeometry?.points ? polyDecode(l.legGeometry.points, l.legGeometry.precision ?? 7) : [], walk: l.mode === "WALK", color: l.mode === "WALK" ? "#9aa3b2" : "#" + (l.routeColor || "ff7a3d") })), o, d)); }
 async function transitRoute(to, dest){ to = (to || "").trim(); if (!to && !dest) return toast("Type where you want to go"); const b = $("#transitDir"); b.disabled = true; $("#rtBody").hidden = false; $("#rtSum").innerHTML = '<span class="mut small">Finding the way…</span>'; $("#rtSteps").innerHTML = "";
   try { let o = null; const fromTyped = $("#transitFrom").value.trim(); if (!$("#rtFromRow").hidden && fromTyped) o = await geocode(fromTyped); if (!o) { try { o = await gpsOnce(); if (!fromTyped) $("#rtFromRow").hidden = true; } catch (e) {} } if (!o) { $("#rtFromRow").hidden = false; $("#rtSum").innerHTML = '<span class="mut small">No GPS fix — type where you\'re starting from above, then Route again.</span>'; return; }
@@ -958,6 +970,7 @@ async function transitRoute(to, dest){ to = (to || "").trim(); if (!to && !dest)
   finally { b.disabled = false; $("#rtBody").scrollIntoView({ behavior: "smooth", block: "nearest" }); } }
 $("#transitGo").onclick = transitFind; $("#transitDir").onclick = () => transitRoute($("#transitTo").value); $("#transitTo").onkeydown = e => { if (e.key === "Enter") transitRoute(e.target.value); };
 $("#rtModes").onclick = e => { const c = e.target.closest("[data-m]"); if (!c) return; rtMode = c.dataset.m; $$("#rtModes .chip").forEach(x => x.classList.toggle("on", x === c)); if (rtLast || !$("#rtBody").hidden) transitRoute($("#transitTo").value); };
+$("#rtSteps").onclick = e => { const a = e.target.closest("[data-carset]"); if (!a) return; e.preventDefault(); carForm(a); };
 $("#rtSum").onclick = e => { const it = e.target.closest("[data-it]"); if (it && rtLast) renderIt(+it.dataset.it); };
 $("#rtClose").onclick = () => { $("#rtBody").hidden = true; rtLast = null; }; $("#transitClose").onclick = transitClose;
 $("#transitBody").onclick = e => { const f = e.target.closest("[data-st]"); if (f) { stFilter = f.dataset.st; renderStations(); return; } const dp = e.target.closest("[data-dep]"); if (dp) { e.preventDefault(); const i = +dp.dataset.dep; if (depOpen === i) { depClose(); renderStations(); } else depLoad(i); return; } if (e.target.closest("[data-depref]")) { e.preventDefault(); if (depOpen >= 0) depLoad(depOpen, true); return; } const a = e.target.closest("[data-rt]"); if (!a) return; e.preventDefault(); const [lat, lon] = a.dataset.rt.split(",").map(Number); walkTo(lat, lon, a.dataset.name); };
@@ -1036,8 +1049,24 @@ $("#near").onclick = e => { const nq = e.target.closest("[data-nq]"); if (nq && 
   const next = S.stops.filter(x => x.day === todayISO && (x.time || "99") >= hhmm).sort((a, b) => (a.time || "99").localeCompare(b.time || "99"))[0];
   tab = "ask"; render(false); window.scrollTo({ top: 0, behavior: "smooth" });                            // the answer lives in the Ask tab, so go there
   ask(`I'm at ${[here.city, here.country].filter(Boolean).join(", ") || `${here.lat}, ${here.lon}`} right now, local time ${hhmm}.${next ? ` My next planned stop is ${next.name} at ${next.time || "no fixed time"}.` : " Nothing else planned today."} What can I do, see or eat near here in the meantime? Give 3-5 concrete nearby ideas with rough walking distance and cost${S.cur ? ` in ${S.cur} and RM` : ""}.`); };
+// Point & ask: the photo goes to the server's vision model; the reading lands in the Ask log so follow-up questions work on it
+let lensSugg = [];
+function lensRender(j, q){ const lines = []; if (j.title) lines.push(`📷 ${j.title}`); if (j.english) lines.push(j.english); if (j.answer) lines.push(j.answer); if (j.prices?.length) lines.push(j.prices.map(p => `• ${p.item}${p.local ? ` — ${p.local}` : ""}${p.home ? ` (${p.home})` : ""}`).join("\n")); return lines.join("\n\n") || "Couldn't make out anything useful in that photo."; }
+async function lens(file){ if (!file) return; if (!API) return toast("Needs the sync server (API) to be set");
+  const q = $("#askQ").value.trim(); $("#askQ").value = "";
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = async () => { URL.revokeObjectURL(url); const sc = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const data = c.toDataURL("image/jpeg", 0.82);
+    const h = askHist(); h.push({ role: "user", content: `📷 Photo${q ? ": " + q : ""}` }); askSave(h); renderAsk();
+    const think = document.createElement("div"); think.className = "msg a think"; think.textContent = "Reading the photo… 5–10 s"; $("#askLog").appendChild(think); think.scrollIntoView({ block: "end" });
+    try { const r = await fetch(`${API}/ai/lens`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: data, question: q, city: here?.city || S.to || "", country: here?.country || "", cur: S.cur }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+      h.push({ role: "assistant", content: lensRender(j, q) }); lensSugg = j.kind === "menu" ? ["Which dish should I pick?", "Anything with peanuts or pork?", "Say the order in the local language"] : j.kind === "machine" || j.kind === "ticket" ? ["Which button do I press?", "Do I need exact change?", "Is there a day pass?"] : ["Translate everything word for word", "Is this important for me?", "Say it in the local language"];
+    } catch (e) { h.push({ role: "assistant", content: "Couldn't read the photo: " + String(e.message || e).slice(0, 80) }); }
+    askSave(h); renderAsk(); };
+  img.onerror = () => toast("Couldn't open that photo"); img.src = url; }
+$("#lensBtn").onclick = () => $("#lensImg").click(); $("#lensImg").onchange = e => { lens(e.target.files[0]); e.target.value = ""; };
 $("#askGo").onclick = () => ask($("#askQ").value); $("#askQ").onkeydown = e => { if (e.key === "Enter") ask($("#askQ").value); };
-$("#askSugg").onclick = e => { if (e.target.dataset.q) ask(e.target.dataset.q); };
+$("#askSugg").onclick = e => { if (e.target.dataset.q) { lensSugg = []; ask(e.target.dataset.q); } };
 $("#askClear").onclick = () => { const h = askHist(); if (!h.length) return; askSave([]); renderAsk(); toast("Chat cleared", () => { askSave(h); renderAsk(); }); };
 $("#menu").onclick = openDrawer; $("#reset").onclick = openDrawer; $("#drawerDim").onclick = closeDrawer; $("#drawerClose").onclick = closeDrawer; $("#newTrip").onclick = newTrip;
 $("#tripList").onclick = e => { const rm = e.target.dataset.rm; if (rm) { removeTrip(rm); return; } const o = e.target.closest("[data-open]"); if (o) openTrip(o.dataset.open); };
