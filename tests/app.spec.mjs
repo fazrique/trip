@@ -57,7 +57,11 @@ function fakeServer() {
     await page.route(/nominatim\.openstreetmap\.org/, r => { const q = decodeURIComponent(new URL(r.request().url()).searchParams.get("q") || ""); r.fulfill({ json: /nowhere/i.test(q) ? [] : [{ lat: "35.7148", lon: "139.7967", display_name: "Senso-ji, Asakusa, Tokyo" }] }); });
     await page.route(/routing\.openstreetmap\.de/, r => r.fulfill({ json: { code: "Ok", routes: [{ duration: 3900, distance: 5200, geometry: { type: "LineString", coordinates: [[139.7005, 35.6612], [139.72, 35.68], [139.7967, 35.7148]] },
       legs: [{ steps: [{ maneuver: { type: "depart" }, name: "Koen-dori", distance: 300 }, { maneuver: { type: "turn", modifier: "left" }, name: "Meiji-dori", distance: 1200 }, { maneuver: { type: "turn", modifier: "slight right" }, name: "", distance: 3700 }, { maneuver: { type: "arrive" }, name: "", distance: 0 }] }] }] } }));
-    await page.route(/api\.transitous\.org/, r => { const u = new URL(r.request().url()); const empty = (u.searchParams.get("fromPlace") || "").startsWith("3.1"); r.fulfill({ json: { itineraries: empty ? [] : [
+    await page.route(/api\.transitous\.org/, r => { const u = new URL(r.request().url());
+      if (u.pathname.endsWith("/reverse-geocode")) return r.fulfill({ json: (u.searchParams.get("place") || "").startsWith("35.658") ? [{ id: "jp-rail_Shibuya", name: "Shibuya", lat: 35.6581, lon: 139.7016, type: "STOP" }, { id: "jp-bus_0636", name: "Shibuya-ekimae", lat: 35.6583, lon: 139.7019, type: "STOP" }, { id: "jp-far", name: "Far", lat: 35.70, lon: 139.70, type: "STOP" }] : [] });
+      if (u.pathname.endsWith("/stoptimes")) { const id = u.searchParams.get("stopId"), at = m => new Date(Date.now() + m * 60000).toISOString(); const dep = (m, mode, line, head, extra = {}) => ({ place: { departure: at(m), scheduledDeparture: at(m) }, mode, displayName: line, headsign: head, routeColor: "fa2d18", tripId: `${line}-${m}`, ...extra });
+        return r.fulfill({ json: { stopTimes: id === "jp-rail_Shibuya" ? [dep(3, "SUBWAY", "G", "Asakusa", { realTime: true }), dep(-5, "SUBWAY", "G", "Gone"), dep(9, "RAIL", "JY", "Shinjuku"), dep(14, "SUBWAY", "G", "Asakusa", { cancelled: true }), dep(21, "SUBWAY", "Z", "Oshiage")] : id === "jp-bus_0636" ? [dep(2, "BUS", "都01", "Shimbashi")] : [] } }); }
+      const empty = (u.searchParams.get("fromPlace") || "").startsWith("3.1"); r.fulfill({ json: { itineraries: empty ? [] : [
       { duration: 3300, startTime: "2026-12-29T03:22:00Z", endTime: "2026-12-29T04:17:00Z", transfers: 0, legs: [
         { mode: "WALK", duration: 540, distance: 600, from: { name: "START" }, to: { name: "Shibuya" }, startTime: "2026-12-29T03:22:00Z", endTime: "2026-12-29T03:31:00Z", legGeometry: { points: "_zocgT_hrrgrA~p@vcA", precision: 7 } },
         { mode: "SUBWAY", duration: 1920, from: { name: "Shibuya" }, to: { name: "Tawaramachi" }, startTime: "2026-12-29T03:31:00Z", endTime: "2026-12-29T04:03:00Z", routeShortName: "G", routeLongName: "Ginza Line", headsign: "Asakusa", routeColor: "ff9500", routeTextColor: "000000", agencyName: "Tokyo Metro", legGeometry: { points: "_zocgT_hrrgrA~p@vcAosE_{Tg}Gol", precision: 7 } },
@@ -372,7 +376,7 @@ test("get around: nearest stations merge platforms and show their lines; Walk ro
   await expect(sta.locator(".ln")).toHaveCount(2);                                                 // Ginza + Yamanote, from both merged nodes
   await expect(sta.locator(".ln")).toContainText(["G", "JY"]);
   await expect(bus.locator(".ln")).toHaveCount(2);                                                 // 51 and 72 from route_ref
-  await sta.locator("a.go").click();                                                               // Walk to the station → in-app walking route, not Maps
+  await sta.locator("a[data-rt]").click();                                                               // Walk to the station → in-app walking route, not Maps
   await expect(page.locator("#rtBody")).toBeVisible();
   await expect(page.locator("#rtSum")).toContainText("1 h 5 min"); await expect(page.locator("#rtSum")).toContainText("5.2 km");
   await expect(page.locator("#rtSteps .rt-step")).toHaveCount(4);
@@ -478,13 +482,33 @@ test("get around: stations carry a type, chips filter by metro / bus", async ({ 
   await expect(page.locator("#transitBody .st-line").first()).toContainText("Shibuya Sta. (bus)");            // nearest bus stop first
   await page.click('#stTypes [data-st="all"]');
   await expect(page.locator("#transitBody .st-line")).toHaveCount(7);
-  await page.locator("#transitBody .st-line").first().locator("a.go").click();                                 // a route is open too
+  await page.locator("#transitBody .st-line").first().locator("a[data-rt]").click();                          // a route is open too
   await expect(page.locator("#rtBody")).toBeVisible();
   await expect(page.locator("#transitClose")).toBeVisible(); await page.click("#transitClose");               // ✕ clears the stations and the route together
   await expect(page.locator("#transitBody .st-line")).toHaveCount(0); await expect(page.locator("#stTypes")).toHaveCount(0);
   await expect(page.locator("#transitBody")).toContainText("Nearest train, metro"); await expect(page.locator("#rtBody")).toBeHidden();
   await expect(page.locator("#transitClose")).toBeHidden(); await expect(page.locator("#transitGo")).toHaveText("Stations near me");
   await page.click("#transitGo"); await expect(page.locator("#stTypes .chip")).toHaveCount(4);                 // and it works again after
+});
+
+test("get around: Next shows the coming departures at a stop, its own kind only, with a live tag", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
+  await page.click("[data-t=gps]"); await page.click("#transitGo");
+  const metro = page.locator('#transitBody .st-line[data-mode="metro"]'); await expect(metro).toContainText("Shibuya");
+  await metro.locator("a[data-dep]").click();
+  const deps = page.locator("#transitBody .deps .dep"); await expect(deps).toHaveCount(3);                     // past one and the cancelled one dropped
+  await expect(deps.nth(0)).toContainText("Asakusa"); await expect(deps.nth(0)).toContainText("3 min"); await expect(deps.nth(0)).toContainText("LIVE");
+  await expect(deps.nth(1)).toContainText("Shinjuku"); await expect(deps.nth(1)).toContainText("9 min");
+  await expect(deps.nth(2)).toContainText("Oshiage");
+  await expect(page.locator("#transitBody .deps")).not.toContainText("Shimbashi");                              // the bus outside a metro station stays out
+  await expect(page.locator("#transitBody .deps")).toContainText("As of");
+  await expect(metro.locator("a[data-dep]")).toHaveText("Hide");
+  await page.click('#stTypes [data-st="bus"]'); await expect(page.locator("#transitBody .deps")).toHaveCount(0); // panel belongs to its row
+  await page.click('#stTypes [data-st="all"]'); await expect(page.locator("#transitBody .deps .dep")).toHaveCount(3);
+  await metro.locator("a[data-dep]").click(); await expect(page.locator("#transitBody .deps")).toHaveCount(0);  // Hide closes it
+  await page.locator('#transitBody .st-line[data-mode="train"] a[data-dep]').click();                         // Harajuku: not in the timetable mock
+  await expect(page.locator("#transitBody .deps")).toContainText("isn't in the open timetable");
 });
 
 test("what's near me: places from OpenStreetMap on an in-app map, Walk draws the route — no Maps links", async ({ page, context }) => {
