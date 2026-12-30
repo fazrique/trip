@@ -33,6 +33,7 @@ function fakeServer() {
       r.fulfill({ json: s.inbox });
     });
     await page.route(/api\.test\/ai\/ask$/, async r => { const q = JSON.parse(r.request().postData() || "{}").question || ""; r.fulfill({ json: { answer: `Ideas near ${/I'm at ([^,]+)/.exec(q)?.[1] || "here"}: Meiji Shrine (15 min walk, free)` } }); });
+    await page.route(/api\.test\/ai\/lens$/, r => { const b = r.request().postDataJSON(); r.fulfill({ json: b.question ? { kind: "menu", title: "Ramen shop menu", english: "Tonkotsu ramen ¥980\nGyoza ¥400", answer: `You asked: ${b.question}. The tonkotsu is the house special.`, prices: [{ item: "Tonkotsu ramen", local: "¥980", home: "≈ RM 29" }] } : { kind: "machine", title: "Ticket machine", english: "Press English, then choose fare", answer: "Top-left button switches to English.", prices: [] } }); });
     await page.route(/api\.test\/ai\/receipt$/, r => r.fulfill({ json: { name: "Ichiran ramen", amount: 1200, currency: "JPY", date: "", note: "", items: [{ name: "Tonkotsu ramen", amount: 700 }, { name: "Gyoza", amount: 300 }, { name: "Beer", amount: 100 }] } }));   // 1100 of items + 100 service
     await page.route(/open\.er-api\.com/, r => r.fulfill({ json: { result: "success", rates: { JPY: 33.5, MYR: 1, USD: 0.21 } } }));
     await page.route(/bigdatacloud/, r => r.fulfill({ json: { city: "Shibuya", countryName: "Japan", countryCode: "JP" } }));
@@ -509,6 +510,47 @@ test("get around: Next shows the coming departures at a stop, its own kind only,
   await metro.locator("a[data-dep]").click(); await expect(page.locator("#transitBody .deps")).toHaveCount(0);  // Hide closes it
   await page.locator('#transitBody .st-line[data-mode="train"] a[data-dep]').click();                         // Harajuku: not in the timetable mock
   await expect(page.locator("#transitBody .deps")).toContainText("isn't in the open timetable");
+});
+
+test("point & ask: a photo of a menu is read into the Ask log, question first, prices in RM, follow-up chips", async ({ page }) => {
+  const s = fakeServer(); await open(page, s);
+  await page.click("[data-t=ask]");
+  await expect(page.locator("#lensBtn")).toBeVisible();
+  await page.fill("#askQ", "what is good here");
+  await page.setInputFiles("#lensImg", { name: "m.png", mimeType: "image/png", buffer: PNG1 });
+  await expect(page.locator("#askLog .msg.u").last()).toContainText("📷 Photo: what is good here");
+  const a = page.locator("#askLog .msg.a").last();
+  await expect(a).toContainText("Ramen shop menu", { timeout: 10000 }); await expect(a).toContainText("You asked: what is good here");
+  await expect(a).toContainText("Tonkotsu ramen — ¥980 (≈ RM 29)");
+  await expect(page.locator("#askQ")).toHaveValue("");                                                        // the question went with the photo
+  await expect(page.locator("#askSugg .chip").first()).toContainText("Which dish should I pick?");            // menu follow-ups
+  await page.setInputFiles("#lensImg", { name: "t.png", mimeType: "image/png", buffer: PNG1 });              // no question: still reads it
+  await expect(page.locator("#askLog .msg.a").last()).toContainText("Top-left button switches to English", { timeout: 10000 });
+  await expect(page.locator("#askSugg .chip").first()).toContainText("Which button do I press?");
+  await page.reload(); await page.click("[data-t=ask]");
+  await expect(page.locator("#askLog")).toContainText("Ramen shop menu");                                    // kept in the Ask history
+});
+
+test("which car: the group's own boarding tips on transit legs, saved to the trip and kept on this phone", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
+  await page.click("[data-t=gps]"); await page.click("#rtModes [data-m=transit]");
+  await page.fill("#transitTo", "Senso-ji"); await page.click("#transitDir");
+  await expect(page.locator("#rtSteps .rt-leg")).toHaveCount(3);
+  const tip = page.locator("#rtSteps .car-tip"); await expect(tip).toHaveCount(1);                           // only the train leg, not the walks
+  await expect(tip).toContainText("Which car?");
+  await tip.locator("a").click();
+  await expect(page.locator("#rtSteps .car-form")).toContainText("G → get off at Tawaramachi");
+  await page.locator("#rtSteps .car-form [data-cf=save]").click(); await expect(page.locator(".toast")).toContainText("Which car number?");
+  await page.fill("#cfCar", "3"); await page.fill("#cfOf", "6"); await page.selectOption("#cfPos", "front"); await page.fill("#cfWhy", "stairs to exit 3");
+  await page.locator("#rtSteps .car-form [data-cf=save]").click();
+  await expect(page.locator("#rtSteps .car-tip")).toContainText("Car 3 of 6 · front — stairs to exit 3");
+  await expect(page.locator("#rtSteps .car-tip")).toContainText("edit");
+  await expect.poll(() => s.state && s.state.cars && s.state.cars.length).toBe(1);                           // synced to the group
+  expect(s.state.cars[0]).toMatchObject({ line: "G", stop: "Tawaramachi", car: "3", of: "6", pos: "front" });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("carTips")).length)).toBe(1);             // and kept on this phone across trips
+  await page.locator("#rtSum .rt-it").nth(1).click(); await expect(page.locator("#rtSteps")).toContainText("S1");  // other itinerary: different legs, no tip yet
+  await expect(page.locator("#rtSteps .car-tip")).toHaveCount(2); await expect(page.locator("#rtSteps .car-tip").first()).toContainText("Which car?");
 });
 
 test("what's near me: places from OpenStreetMap on an in-app map, Walk draws the route — no Maps links", async ({ page, context }) => {
