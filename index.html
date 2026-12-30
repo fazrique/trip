@@ -190,13 +190,15 @@
     <div class="card" id="whereCard"><div class="ch"><span class="ic">🧭</span><b>Where's everyone</b><button class="ghost small" id="whereToggle" style="margin-left:auto">Show map</button></div>
       <div id="whereBody" hidden>
         <p class="mut small" style="margin:6px 0 8px" id="whereHint">Share your spot so the group can find you. Updates only while this app is open on screen.</p>
-        <div class="row" style="flex-wrap:wrap;gap:6px"><button class="p small" id="whereShare">Share my spot</button><button class="ghost small" id="whereMeet">📌 Meet here</button><button class="ghost small" id="whereMeetClear" hidden>Clear meet point</button><span class="mut small" id="whereStatus"></span></div>
+        <div class="row" style="flex-wrap:wrap;gap:6px"><button class="p small" id="whereShare">Share my spot</button><button class="ghost small" id="whereMeet">📌 Meet here</button><button class="ghost small" id="whereMeetClear" hidden>Clear meet point</button><button class="ghost small" id="pushBtn" title="Get a buzz when someone sets a meet point or nudges the group">🔔 Alerts</button><button class="ghost small" id="nudgeBtn" title="Send a short message to everyone's phone">📣 Nudge</button><span class="mut small" id="whereStatus"></span></div>
+        <div class="row" id="nudgeRow" style="margin-top:6px;display:none"><input id="nudgeText" placeholder="Short message to the group… e.g. 'back at the hotel by 7?'" maxlength="200" style="flex:1"><button class="p small" id="nudgeSend">Send</button></div>
         <div id="whereMap" style="height:260px;border-radius:14px;margin-top:10px;overflow:hidden;background:var(--bg2)"></div>
         <div id="whereList" style="margin-top:8px"></div>
       </div></div>
     <h2>Around you</h2>
     <div class="card near" id="near"><div class="ch"><span class="ic">📍</span><b>What's near me now</b><button class="ghost small" id="nearGo" style="margin-left:auto">Find me</button><button class="ghost small" id="nearClose" hidden title="Close">✕</button></div><div id="nearBody" class="small mut">Uses your phone GPS. Food, cafes, toilets, ATMs and shops around you on a map right here, plus the local currency.</div></div>
     <div class="card" id="transitCard"><div class="ch"><span class="ic">🚇</span><b>Get around</b><button class="ghost small" id="transitGo" style="margin-left:auto">Stations near me</button><button class="ghost small" id="transitClose" hidden title="Close">✕</button></div>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><span class="mut small" id="tilesStatus"></span><button class="ghost small" id="tilesSave" title="Download this area's map so every map in the app works underground and without data">💾 Save map offline</button></div>
       <div id="transitBody" class="mut small">Nearest train, metro, tram and bus stops with their lines, and routes drawn right here — walk, cycle or transit. All open data, no account.</div>
       <div class="row" style="gap:6px;margin-top:10px"><input id="transitTo" placeholder="Where to? (place or address)" style="flex:1;min-width:0"><button class="small" id="transitDir">Route</button></div>
       <div class="row" id="rtFromRow" hidden style="gap:6px;margin-top:6px"><input id="transitFrom" placeholder="From (GPS is off — type a place)" style="flex:1;min-width:0"></div>
@@ -382,6 +384,7 @@ function render(local = true){
   onboard();
   for (const t of ["people", "plan", "money", "pack", "gps", "tools", "ask"]) $("#tab-" + t).hidden = t !== tab;
   if (tab === "tools") renderPhr();
+  if (tab === "gps") { pushPaint(); tilesStatus(); }
   if (tab === "gps" && !whereOpen && !window.__noAutoMap) whereShow();
   if (tab === "ask") renderAsk();
   aiLog();
@@ -786,6 +789,23 @@ async function whereShow(){ whereOpen = !whereOpen; $("#whereBody").hidden = !wh
   else setTimeout(() => whereMap.invalidateSize(), 50); }
 $("#whereToggle").onclick = whereShow;
 $("#whereShare").onclick = () => whereWatch != null ? shareStop() : shareStart();
+// Push alerts: Web Push through the sync server (VAPID from /push/key). Meet points and nudges reach everyone's phone, even with the app closed.
+const pushOnKey = () => "pushOn:" + code;
+const b64ToU8 = s => { const b = atob((s + "=".repeat((4 - s.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+function pushPaint(){ const on = !!localStorage.getItem(pushOnKey()); const b = $("#pushBtn"); if (!b) return; b.textContent = on ? "🔕 Alerts on" : "🔔 Alerts"; b.classList.toggle("on", on); }
+async function pushToggle(){ if (!API) return toast("Needs the sync server (API) to be set"); if (!code) return toast("Share the trip first — alerts are per trip");
+  if (localStorage.getItem(pushOnKey())) { try { const sub = JSON.parse(localStorage.getItem(pushOnKey())); await fetch(`${API}/t/${code}/push`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sub }) }); } catch (e) {} localStorage.removeItem(pushOnKey()); pushPaint(); return toast("Alerts off on this phone"); }
+  if (!("Notification" in window)) return toast("This browser can't do notifications"); const perm = await Notification.requestPermission(); if (perm !== "granted") return toast("Allow notifications to get alerts");
+  try { let sub; if (window.__fakePushSub) sub = window.__fakePushSub; else { const { key } = await (await fetch(`${API}/push/key`)).json(); const reg = await navigator.serviceWorker.ready; sub = (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) })).toJSON(); }
+    const r = await fetch(`${API}/t/${code}/push`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: me || "", sub }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    localStorage.setItem(pushOnKey(), JSON.stringify(sub)); pushPaint(); toast(`Alerts on — ${j.count} device${j.count === 1 ? "" : "s"} on this trip`); }
+  catch (e) { toast("Couldn't turn on alerts: " + String(e.message || e).slice(0, 60)); } }
+async function nudgeSend(){ const text = $("#nudgeText").value.trim(); if (!text) return toast("Type the message first"); if (!API || !code) return toast("Share the trip first");
+  $("#nudgeSend").disabled = true; try { const r = await fetch(`${API}/t/${code}/notify`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: me || "", title: `📣 ${me || "Someone"}`, body: text, url: "#" + code, tag: "nudge" }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    logIt(`nudged the group: ${text}`); changed(); $("#nudgeText").value = ""; $("#nudgeRow").style.display = "none"; toast(j.sent ? `Sent to ${j.sent} phone${j.sent === 1 ? "" : "s"}` : "Sent — nobody has alerts on yet, so it's in the log only"); }
+  catch (e) { toast("Couldn't send: " + String(e.message || e).slice(0, 60)); } $("#nudgeSend").disabled = false; }
+$("#pushBtn").onclick = pushToggle; $("#nudgeBtn").onclick = () => { const r = $("#nudgeRow"); const show = r.style.display === "none"; r.style.display = show ? "" : "none"; if (show) $("#nudgeText").focus(); }; $("#nudgeSend").onclick = nudgeSend; $("#nudgeText").onkeydown = e => { if (e.key === "Enter") nudgeSend(); };
+pushPaint();
 $("#whereMeet").onclick = () => { if (!me || !S.people.includes(me)) return toast("Tap your name above first"); const spot = mySpot || whereLoc.people[me]; if (!spot) return toast("Share your spot first — or long-press the map to drop a meet point"); const label = prompt("Meet point name (e.g. Hachiko statue)", ""); if (label === null) return; wherePut({ meet: { lat: spot.lat, lon: spot.lon, label } }); };
 $("#whereMeetClear").onclick = () => wherePut({ meet: null });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && whereOpen) whereTick(); });
@@ -942,6 +962,26 @@ async function routeOsrm(o, d){ const r = await fetch(`${OSRM}/routed-${rtMode}/
   $("#rtSum").innerHTML = `<div class="rt-sum"><b>${mins(rt.duration)}</b><span class="mut">${distTxt(rt.distance)} · ${rtMode === "foot" ? "walking" : "cycling"} · to ${esc(d.name)}</span></div>`;
   $("#rtSteps").innerHTML = steps.map(st => `<div class="rt-step"><span>${esc(osrmVerb(st))}${st.name ? ` onto ${esc(st.name)}` : ""}</span><span>${st.maneuver.type === "arrive" ? "" : distTxt(st.distance)}</span></div>`).join("");
   try { await rtMapReady(); rtDraw([{ pts, walk: rtMode === "foot" }], o, d); } catch (e) { toast("Map offline — steps still work"); } }
+// Offline map: the tiles around here (or around the trip's city) at zooms 13–16 go into the "trip-tiles" cache; the service worker serves them first, so maps work underground and without data
+const TILES = "trip-tiles", TILE_URL = "https://tile.openstreetmap.org";
+const tileXY = (lat, lon, z) => { const n = 2 ** z; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * n)]; };
+function tileList(lat, lon, km){ const out = []; const dLat = km / 111, dLon = km / (111 * Math.cos(lat * Math.PI / 180));
+  for (const z of [13, 14, 15, 16]) { const [x0, y0] = tileXY(lat + dLat, lon - dLon, z), [x1, y1] = tileXY(lat - dLat, lon + dLon, z); for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(`${TILE_URL}/${z}/${x}/${y}.png`); } return out; }
+async function tilesStatus(){ const el = $("#tilesStatus"); if (!el || !("caches" in window)) return; try { const c = await caches.open(TILES); const n = (await c.keys()).length; const meta = JSON.parse(localStorage.getItem("tilesMeta") || "null"); el.textContent = n ? `Offline map: ${n} tiles${meta ? ` · ${esc(meta.name)}` : ""}` : ""; $("#tilesSave").textContent = n ? "💾 Update offline map" : "💾 Save map offline"; } catch (e) {} }
+async function tilesSave(){ if (!("caches" in window)) return toast("This browser can't store maps offline"); const b = $("#tilesSave"); b.disabled = true;
+  let c = here ? { lat: here.lat, lon: here.lon, name: here.city || "here" } : null; if (!c && S.to) { const g = await geocode(S.to); if (g) c = { lat: g.lat, lon: g.lon, name: g.name }; } if (!c) { b.disabled = false; return toast("Tap Find me or set the trip's destination first"); }
+  const list = tileList(c.lat, c.lon, 4); const cache = await caches.open(TILES); const st = $("#tilesStatus"); let done = 0, failed = 0;
+  const worker = async () => { while (list.length) { const u = list.shift(); try { if (!(await cache.match(u))) { const r = await fetch(u, { mode: "cors" }); if (r.ok) await cache.put(u, r); else failed++; } } catch (e) { failed++; } done++; if (done % 10 === 0) st.textContent = `Saving map… ${done} tiles`; } };
+  const total = list.length; await Promise.all([worker(), worker(), worker(), worker()]);
+  localStorage.setItem("tilesMeta", JSON.stringify({ name: c.name, at: Date.now() })); b.disabled = false; await tilesStatus(); toast(failed ? `Saved ${total - failed} of ${total} tiles (${failed} failed)` : `Map saved — ${total} tiles, about ${Math.round(total * 14 / 1024)} MB, works offline now`); }
+$("#tilesSave").onclick = tilesSave; tilesStatus();
+// Best exit: subway/station entrances from OSM around the stop you get off at; the one nearest your destination is the one to take
+const exitCache = new Map();
+async function bestExit(stop, d){ if (!stop || stop.lat == null || !d) return null; const k = `${stop.lat.toFixed(4)},${stop.lon.toFixed(4)}`; let ents = exitCache.get(k);
+  if (!ents) { try { const q = `[out:json][timeout:15];(node(around:350,${stop.lat},${stop.lon})[railway=subway_entrance];node(around:350,${stop.lat},${stop.lon})[railway=train_station_entrance];node(around:350,${stop.lat},${stop.lon})[entrance][public_transport];);out body;`;
+      const r = await fetch(OVERPASS, { method: "POST", body: "data=" + encodeURIComponent(q) }); const j = await r.json(); ents = (j.elements || []).filter(e => e.lat != null); } catch (e) { ents = []; } exitCache.set(k, ents); }
+  if (ents.length < 2) return null; const ranked = ents.map(e => ({ e, d: dist({ lat: e.lat, lon: e.lon }, d) })).sort((a, b) => a.d - b.d); const best = ranked[0], worst = ranked[ranked.length - 1];
+  const label = e => e.tags?.ref || e.tags?.name || e.tags?.["name:en"] || ""; if (!label(best.e)) return null; return { ref: label(best.e), d: best.d, saves: Math.max(0, worst.d - best.d), n: ents.length }; }
 // Which car: there is no open dataset of "board car 3 to be at the stairs" — so the group builds its own. A tip is keyed by line + the stop you get off at, saved on the trip (synced to everyone) and on this phone (kept across trips).
 const carKey = l => `${(l.routeShortName || l.displayName || l.routeLongName || "").trim().toLowerCase()}|${(l.to?.name || "").trim().toLowerCase()}`;
 const carLocal = () => { try { return JSON.parse(localStorage.getItem("carTips") || "[]"); } catch (e) { return []; } };
@@ -961,6 +1001,7 @@ function renderIt(i){ const { its, o, d } = rtLast, it = its[i]; rtLast.i = i;
     + its.map((x, k) => `<div class="rt-it${k === i ? " on" : ""}" data-it="${k}"><div class="row" style="justify-content:space-between"><b>${mins(x.duration)}</b><span class="mut small">${hhmm(x.startTime)} → ${hhmm(x.endTime)}</span></div><div class="legs">${x.legs.map(l => l.mode === "WALK" ? `<span class="mut small">🚶${Math.round(l.duration / 60)}</span>` : `<span class="ln lc" style="background:#${esc(l.routeColor || "888")};color:#${esc(l.routeTextColor || "000")}">${legIcon(l.mode)} ${esc(l.routeShortName || l.displayName || l.mode)}</span>`).join('<span class="mut">›</span>')}</div></div>`).join("");
   $("#rtSteps").innerHTML = it.legs.map(l => l.mode === "WALK" ? `<div class="rt-leg"><span class="ic2">🚶</span><div><b>Walk ${mins(l.duration)}</b><small>${esc(l.from?.name === "START" ? "from here" : l.from?.name || "")} → ${esc(l.to?.name === "END" ? esc(d.name) : l.to?.name || "")}${l.distance ? ` · ${distTxt(l.distance)}` : ""}</small></div></div>`
     : `<div class="rt-leg"><span class="ic2">${legIcon(l.mode)}</span><div><b><span class="ln lc" style="background:#${esc(l.routeColor || "888")};color:#${esc(l.routeTextColor || "000")}">${esc(l.routeShortName || l.displayName || "")}</span> ${esc(l.headsign ? "→ " + l.headsign : l.routeLongName || "")}</b><small>${hhmm(l.startTime)} ${esc(l.from?.name || "")} → ${hhmm(l.endTime)} ${esc(l.to?.name || "")} · ${mins(l.duration)}${l.agencyName ? ` · ${esc(l.agencyName)}` : ""}</small>${carHtml(l)}</div></div>`).join("");
+  const lastT = [...it.legs].reverse().find(l => l.mode !== "WALK"); if (lastT && lastT.to && lastT.to.lat != null) { const slot = document.createElement("div"); slot.id = "rtExit"; $("#rtSteps").appendChild(slot); bestExit({ lat: +lastT.to.lat, lon: +lastT.to.lon }, d).then(x => { if (!x || !document.getElementById("rtExit")) return; slot.outerHTML = `<div class="rt-leg" id="rtExit"><span class="ic2">🚪</span><div><b>Take exit ${esc(x.ref)}</b><small>closest of ${x.n} exits to ${esc(d.name)} · ${distTxt(x.d)} walk${x.saves > 150 ? ` · saves up to ${distTxt(x.saves)} vs the wrong one` : ""}</small></div></div>`; }); }
   rtMapReady().catch(() => null).then(m => m && rtDraw(it.legs.map(l => ({ pts: l.legGeometry?.points ? polyDecode(l.legGeometry.points, l.legGeometry.precision ?? 7) : [], walk: l.mode === "WALK", color: l.mode === "WALK" ? "#9aa3b2" : "#" + (l.routeColor || "ff7a3d") })), o, d)); }
 async function transitRoute(to, dest){ to = (to || "").trim(); if (!to && !dest) return toast("Type where you want to go"); const b = $("#transitDir"); b.disabled = true; $("#rtBody").hidden = false; $("#rtSum").innerHTML = '<span class="mut small">Finding the way…</span>'; $("#rtSteps").innerHTML = "";
   try { let o = null; const fromTyped = $("#transitFrom").value.trim(); if (!$("#rtFromRow").hidden && fromTyped) o = await geocode(fromTyped); if (!o) { try { o = await gpsOnce(); if (!fromTyped) $("#rtFromRow").hidden = true; } catch (e) {} } if (!o) { $("#rtFromRow").hidden = false; $("#rtSum").innerHTML = '<span class="mut small">No GPS fix — type where you\'re starting from above, then Route again.</span>'; return; }
