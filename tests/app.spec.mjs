@@ -21,6 +21,9 @@ function fakeServer() {
       if (r.request().method() === "PUT") { const b = r.request().postDataJSON(); s.version++; s.state = b.state; return r.fulfill({ json: { version: s.version } }); }
       r.fulfill({ json: { version: s.version, state: s.state } });
     });
+    await page.route(/api\.test\/push\/key$/, r => r.fulfill({ json: { key: "BNoKeyNeededInTests" } }));
+    await page.route(/api\.test\/t\/[A-Za-z0-9_-]+\/push$/, async r => { const b = r.request().postDataJSON(); s.pushSubs = s.pushSubs || []; if (r.request().method() === "PUT") s.pushSubs.push(b); else s.pushSubs = s.pushSubs.filter(x => x.sub.endpoint !== b.sub.endpoint); r.fulfill({ json: { ok: true, count: s.pushSubs.length + 1 } }); });
+    await page.route(/api\.test\/t\/[A-Za-z0-9_-]+\/notify$/, async r => { s.notifies = s.notifies || []; s.notifies.push(r.request().postDataJSON()); r.fulfill({ json: { sent: 2, dropped: 0 } }); });
     await page.route(/api\.test\/t\/[A-Za-z0-9_-]+\/loc$/, async r => {
       if (r.request().method() === "PUT") { const b = r.request().postDataJSON(); s.puts.push(b);
         if (b.lat) s.loc.people[b.name] = { lat: b.lat, lon: b.lon, acc: b.acc || 0, at: Date.now() };
@@ -43,7 +46,9 @@ function fakeServer() {
       r.fulfill({ contentType: css ? "text/css" : "application/javascript", body: css ? "" : LEAFLET_STUB });
     });
     await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ contentType: "text/css", body: "" }));
-    await page.route(/overpass-api\.de/, r => !/railway/.test(r.request().postData() || "") ? r.fulfill({ json: { elements: [   // what's near me: places
+    await page.route(/overpass-api\.de/, r => /subway_entrance/.test(r.request().postData() || "") ? r.fulfill({ json: { elements: [   // station exits around Tawaramachi: exit 3 is the one toward Senso-ji
+        { type: "node", id: 1, lat: 35.7105, lon: 139.7905, tags: { railway: "subway_entrance", ref: "1" } }, { type: "node", id: 2, lat: 35.7120, lon: 139.7940, tags: { railway: "subway_entrance", ref: "3" } }, { type: "node", id: 3, lat: 35.7100, lon: 139.7890, tags: { railway: "subway_entrance", name: "West" } } ] } })
+      : !/railway/.test(r.request().postData() || "") ? r.fulfill({ json: { elements: [   // what's near me: places
       { type: "node", id: 21, lat: 35.6618, lon: 139.7010, tags: { name: "Ichiran Shibuya", amenity: "restaurant", cuisine: "ramen", opening_hours: "24/7" } },
       { type: "way", id: 22, center: { lat: 35.6630, lon: 139.7030 }, tags: { name: "Uobei Sushi", amenity: "restaurant", cuisine: "sushi" } },
       { type: "node", id: 23, lat: 35.6600, lon: 139.6990, tags: { amenity: "fast_food", brand: "Yoshinoya" } } ] } }) : r.fulfill({ json: { elements: [
@@ -65,7 +70,7 @@ function fakeServer() {
       const empty = (u.searchParams.get("fromPlace") || "").startsWith("3.1"); r.fulfill({ json: { itineraries: empty ? [] : [
       { duration: 3300, startTime: "2026-12-29T03:22:00Z", endTime: "2026-12-29T04:17:00Z", transfers: 0, legs: [
         { mode: "WALK", duration: 540, distance: 600, from: { name: "START" }, to: { name: "Shibuya" }, startTime: "2026-12-29T03:22:00Z", endTime: "2026-12-29T03:31:00Z", legGeometry: { points: "_zocgT_hrrgrA~p@vcA", precision: 7 } },
-        { mode: "SUBWAY", duration: 1920, from: { name: "Shibuya" }, to: { name: "Tawaramachi" }, startTime: "2026-12-29T03:31:00Z", endTime: "2026-12-29T04:03:00Z", routeShortName: "G", routeLongName: "Ginza Line", headsign: "Asakusa", routeColor: "ff9500", routeTextColor: "000000", agencyName: "Tokyo Metro", legGeometry: { points: "_zocgT_hrrgrA~p@vcAosE_{Tg}Gol", precision: 7 } },
+        { mode: "SUBWAY", duration: 1920, from: { name: "Shibuya" }, to: { name: "Tawaramachi", lat: 35.7110, lon: 139.7915 }, startTime: "2026-12-29T03:31:00Z", endTime: "2026-12-29T04:03:00Z", routeShortName: "G", routeLongName: "Ginza Line", headsign: "Asakusa", routeColor: "ff9500", routeTextColor: "000000", agencyName: "Tokyo Metro", legGeometry: { points: "_zocgT_hrrgrA~p@vcAosE_{Tg}Gol", precision: 7 } },
         { mode: "WALK", duration: 840, distance: 900, from: { name: "Tawaramachi" }, to: { name: "END" }, startTime: "2026-12-29T04:03:00Z", endTime: "2026-12-29T04:17:00Z", legGeometry: { points: "_zocgT_hrrgrA~p@vcA", precision: 7 } } ] },
       { duration: 3900, startTime: "2026-12-29T03:25:00Z", endTime: "2026-12-29T04:30:00Z", transfers: 1, legs: [ { mode: "WALK", duration: 300, from: { name: "START" }, to: { name: "Shibuya" }, startTime: "2026-12-29T03:25:00Z", endTime: "2026-12-29T03:30:00Z", legGeometry: { points: "", precision: 7 } }, { mode: "RAIL", duration: 1500, from: { name: "Shibuya" }, to: { name: "Ueno" }, startTime: "2026-12-29T03:30:00Z", endTime: "2026-12-29T03:55:00Z", routeShortName: "JY", routeColor: "9acd32", legGeometry: { points: "", precision: 7 } }, { mode: "BUS", duration: 1200, from: { name: "Ueno" }, to: { name: "END" }, startTime: "2026-12-29T04:10:00Z", endTime: "2026-12-29T04:30:00Z", routeShortName: "S1", routeColor: "cc0000", legGeometry: { points: "", precision: 7 } } ] } ] } }); });
     for (const [re, body] of Object.entries(extra)) await page.route(new RegExp(re), r => r.fulfill({ json: body }));
@@ -394,7 +399,7 @@ test("in-app transit: itineraries with lines and times, tap to switch, empty are
   await page.fill("#transitTo", "Senso-ji"); await page.click("#transitDir");
   await expect(page.locator("#rtSum")).toContainText("55 min"); await expect(page.locator("#rtSum")).toContainText("no transfers");
   await expect(page.locator("#rtSum .rt-it")).toHaveCount(2);
-  await expect(page.locator("#rtSteps .rt-leg")).toHaveCount(3);
+  await expect(page.locator("#rtSteps .rt-leg:not(#rtExit)")).toHaveCount(3);
   await expect(page.locator("#rtSteps")).toContainText("→ Asakusa"); await expect(page.locator("#rtSteps")).toContainText("Tokyo Metro");
   await expect(page.locator("#rtMap .trail-line")).toHaveCount(3);
   await expect(page.locator("#rtMap .trail-line").nth(1)).toHaveAttribute("data-color", "#ff9500");
@@ -536,7 +541,7 @@ test("which car: the group's own boarding tips on transit legs, saved to the tri
   await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
   await page.click("[data-t=gps]"); await page.click("#rtModes [data-m=transit]");
   await page.fill("#transitTo", "Senso-ji"); await page.click("#transitDir");
-  await expect(page.locator("#rtSteps .rt-leg")).toHaveCount(3);
+  await expect(page.locator("#rtSteps .rt-leg:not(#rtExit)")).toHaveCount(3);
   const tip = page.locator("#rtSteps .car-tip"); await expect(tip).toHaveCount(1);                           // only the train leg, not the walks
   await expect(tip).toContainText("Which car?");
   await tip.locator("a").click();
@@ -551,6 +556,50 @@ test("which car: the group's own boarding tips on transit legs, saved to the tri
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("carTips")).length)).toBe(1);             // and kept on this phone across trips
   await page.locator("#rtSum .rt-it").nth(1).click(); await expect(page.locator("#rtSteps")).toContainText("S1");  // other itinerary: different legs, no tip yet
   await expect(page.locator("#rtSteps .car-tip")).toHaveCount(2); await expect(page.locator("#rtSteps .car-tip").first()).toContainText("Which car?");
+});
+
+test("push alerts: turn on sends the subscription, nudge reaches the group, off removes it", async ({ page, context }) => {
+  const s = fakeServer(); await context.grantPermissions(["notifications"], { origin: "https://trip.test" });
+  await page.addInitScript(() => { window.__fakePushSub = { endpoint: "https://push.example/abc", keys: { p256dh: "BPUB", auth: "AUTH" } }; });
+  await open(page, s); await page.click("[data-t=gps]");
+  await expect(page.locator("#pushBtn")).toHaveText("🔔 Alerts");
+  await page.click("#pushBtn");
+  await expect(page.locator("#pushBtn")).toHaveText("🔕 Alerts on");
+  await expect.poll(() => s.pushSubs && s.pushSubs.length).toBe(1); expect(s.pushSubs[0]).toMatchObject({ name: "Zac", sub: { endpoint: "https://push.example/abc" } });
+  await expect(page.locator(".toast")).toContainText("Alerts on — 2 devices");
+  await page.click("#nudgeBtn"); await expect(page.locator("#nudgeRow")).toBeVisible();
+  await page.fill("#nudgeText", "back at the hotel by 7?"); await page.click("#nudgeSend");
+  await expect.poll(() => s.notifies && s.notifies.length).toBe(1); expect(s.notifies[0]).toMatchObject({ from: "Zac", title: "📣 Zac", body: "back at the hotel by 7?", tag: "nudge" });
+  await expect(page.locator(".toast")).toContainText("Sent to 2 phones"); await expect(page.locator("#nudgeRow")).toBeHidden();
+  await page.reload(); await page.click("[data-t=gps]"); await expect(page.locator("#pushBtn")).toHaveText("🔕 Alerts on");   // remembered per trip
+  await page.click("#pushBtn"); await expect(page.locator("#pushBtn")).toHaveText("🔔 Alerts"); await expect.poll(() => s.pushSubs.length).toBe(0);
+});
+
+test("offline map: Save downloads the tiles around me into the tile cache and shows the count", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
+  await page.click("[data-t=gps]"); await expect(page.locator("#tilesStatus")).toHaveText("");
+  await page.click("#nearGo"); await expect(page.locator("#nearBody")).toContainText("Shibuya", { timeout: 10000 });            // sets "here"
+  await page.click("#tilesSave");
+  await expect(page.locator(".toast")).toContainText("Map saved", { timeout: 30000 });
+  const n = await page.evaluate(async () => (await (await caches.open("trip-tiles")).keys()).length);
+  expect(n).toBeGreaterThan(150); expect(n).toBeLessThan(1500);                                                                  // 4 km box at zooms 13–16
+  await expect(page.locator("#tilesStatus")).toContainText(`Offline map: ${n} tiles`); await expect(page.locator("#tilesStatus")).toContainText("Shibuya");
+  await expect(page.locator("#tilesSave")).toHaveText("💾 Update offline map");
+  const urls = await page.evaluate(async () => (await (await caches.open("trip-tiles")).keys()).map(r => r.url));
+  expect(urls.every(u => /^https:\/\/tile\.openstreetmap\.org\/1[3-6]\/\d+\/\d+\.png$/.test(u))).toBe(true);
+});
+
+test("best exit: the station exit nearest the destination is named on the transit route", async ({ page, context }) => {
+  const s = fakeServer(); await open(page, s);
+  await context.grantPermissions(["geolocation"], { origin: "https://trip.test" }); await context.setGeolocation({ latitude: 35.6612, longitude: 139.7005 });
+  await page.click("[data-t=gps]"); await page.click("#rtModes [data-m=transit]");
+  await page.fill("#transitTo", "Senso-ji"); await page.click("#transitDir");
+  await expect(page.locator("#rtSteps .rt-leg")).toHaveCount(4);                                                                 // walk, train, walk + the exit hint
+  await expect(page.locator("#rtExit")).toContainText("Take exit 3"); await expect(page.locator("#rtExit")).toContainText("closest of 3 exits to Senso-ji");
+  await expect(page.locator("#rtExit")).toContainText("saves up to");
+  await page.locator("#rtSum .rt-it").nth(1).click(); await expect(page.locator("#rtSteps")).toContainText("S1");               // bus leg last, its stop has no coordinates in the mock → no hint
+  await expect(page.locator("#rtExit")).toHaveCount(0);
 });
 
 test("what's near me: places from OpenStreetMap on an in-app map, Walk draws the route — no Maps links", async ({ page, context }) => {
